@@ -9,7 +9,7 @@ import CountdownTimer from './components/CountdownTimer';
 import { Trophy, BarChart3, DollarSign, Settings, User } from 'lucide-react';
 
 // Left logo import from your .bolt/logos folder
-import accLogo from '../.bolt/logos/ACCTournament.png';
+import accLogo from '/ACCTournament.png';
 
 function App() {
   const [userName, setUserName] = useState<string | null>(null);
