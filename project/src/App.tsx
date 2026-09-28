@@ -1,3 +1,5 @@
+
+import accLogo from './assets/ACCTournament.png';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
@@ -134,14 +136,10 @@ export default function App() {
             {/* Left Logo Slot */}
             <div className="flex-shrink-0 bg-white rounded-2xl shadow-xl p-2.5 border-2 border-orange-400 flex items-center justify-center h-24 w-24 sm:h-28 sm:w-28 md:h-32 md:w-32">
               <img
-                src="/ACCTournament.png"
-                alt="ACC Tournament"
+                src={accLogo}
+                alt="ACC Tournament Logo"
                 className="w-full h-full object-contain rounded-xl"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
               />
-              <Trophy className="w-12 h-12 text-[#0038b8]" />
             </div>
 
             {/* Centered ACC Typography */}
