@@ -11,6 +11,7 @@ import { Trophy, BarChart3, DollarSign, Settings, User } from 'lucide-react';
 
 export default function App() {
   const [userName, setUserName] = useState<string | null>(null);
+  const [previousName, setPreviousName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState('bracket');
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
@@ -80,34 +81,65 @@ export default function App() {
   };
 
   const handleNameSubmit = async (name: string) => {
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+
+    const isAdminUser = trimmedName === 'Scott';
+
+    // Check if the new name already exists in the database
     const { data: existingUser } = await supabase
       .from('users')
       .select('*')
-      .eq('display_name', name)
+      .eq('display_name', trimmedName)
       .maybeSingle();
 
-    const isAdminUser = name === 'Scott';
+    // 1. If user was renaming from a previous name and the new name doesn't exist yet -> RENAME in all tables
+    if (previousName && previousName !== trimmedName && !existingUser) {
+      // Update users table
+      await supabase
+        .from('users')
+        .update({ display_name: trimmedName, is_admin: isAdminUser })
+        .eq('display_name', previousName);
 
-    if (!existingUser) {
+      // Update picks table
+      await supabase
+        .from('picks')
+        .update({ user_name: trimmedName })
+        .eq('user_name', previousName);
+
+      // Update payments table
+      await supabase
+        .from('payments')
+        .update({ user_name: trimmedName })
+        .eq('user_name', previousName);
+    } 
+    // 2. If it is a completely new player account
+    else if (!existingUser) {
       await supabase.from('users').insert({
-        display_name: name,
+        display_name: trimmedName,
         is_admin: isAdminUser,
       });
-      await supabase.from('payments').insert({ user_name: name, paid: false });
-    } else if (isAdminUser && !existingUser.is_admin) {
-      await supabase.from('users').update({ is_admin: true }).eq('display_name', name);
+      await supabase.from('payments').insert({ user_name: trimmedName, paid: false });
+    } 
+    // 3. If admin logs in under existing account
+    else if (isAdminUser && !existingUser.is_admin) {
+      await supabase.from('users').update({ is_admin: true }).eq('display_name', trimmedName);
     }
 
-    setUserName(name);
-    localStorage.setItem('acc_bracket_user', name);
+    setUserName(trimmedName);
+    setPreviousName(null);
+    localStorage.setItem('acc_bracket_user', trimmedName);
+
     if (isAdminUser) {
       setIsAdmin(true);
     } else {
-      checkAdminStatus(name);
+      checkAdminStatus(trimmedName);
     }
   };
 
   const handleChangeName = () => {
+    // Remember current name so we can rename it rather than duplicating
+    setPreviousName(userName);
     setUserName(null);
     setIsAdmin(false);
     localStorage.removeItem('acc_bracket_user');
@@ -126,8 +158,6 @@ export default function App() {
         
         {/* Subtle Basketball & Trophy Watermark Silhouette Background */}
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          
-          {/* 1. Left: Basketball Silhouette */}
           <svg className="w-48 h-48 -rotate-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="12" cy="12" r="10" />
             <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
@@ -136,7 +166,6 @@ export default function App() {
             <line x1="12" y1="2" x2="12" y2="22" />
           </svg>
 
-          {/* 2. Center: Basketball Hoop & Net Silhouette (Hidden on small mobile) */}
           <svg className="w-64 h-64 rotate-6 text-white hidden md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <rect x="2" y="3" width="20" height="12" rx="1" />
             <rect x="7" y="7" width="10" height="6" />
@@ -146,7 +175,6 @@ export default function App() {
             <line x1="14.5" y1="15" x2="13" y2="22" />
           </svg>
 
-          {/* 3. Right: Spinning Basketball Silhouette */}
           <svg className="w-52 h-52 rotate-45 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="12" cy="12" r="10" />
             <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
@@ -154,14 +182,13 @@ export default function App() {
             <line x1="2" y1="12" x2="22" y2="12" />
             <line x1="12" y1="2" x2="12" y2="22" />
           </svg>
-
         </div>
 
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
-          {/* Main Top Row: Left Logo | Centered Text | Right Button (all vertically centered) */}
+          {/* Main Top Row: Left Logo | Centered Text | Right Button */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* 1. Left Logo (Vertically Centered) */}
+            {/* 1. Left Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-28 w-28 sm:h-36 sm:w-36">
               <img
                 src={accLogo}
@@ -185,13 +212,12 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Option 3: Highlighted Pill Badge for Welcome Name */}
               <div className="mt-3 inline-flex items-center px-4 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-lg sm:text-xl md:text-2xl font-bold text-blue-50 shadow-inner">
                 Welcome,&nbsp;<span className="font-black text-white">{userName}</span>!
               </div>
             </div>
 
-            {/* 3. Right Action: Change Name Button (Vertically Centered) */}
+            {/* 3. Right Action: Change Name Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleChangeName}
