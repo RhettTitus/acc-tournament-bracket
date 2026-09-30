@@ -1,4 +1,3 @@
-
 import accLogo from './ACCTournament.png';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
@@ -122,43 +121,43 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#071d49] text-white flex flex-col">
-      {/* MAIN HEADER */}
+      {/* COMPACT MAIN HEADER */}
       <header className="relative bg-[#0038b8] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          <Trophy className="w-64 h-64 -rotate-12 text-white" />
-          <Trophy className="w-80 h-80 rotate-12 text-white hidden md:block" />
-          <Trophy className="w-64 h-64 -rotate-6 text-white" />
+          <Trophy className="w-48 h-48 -rotate-12 text-white" />
+          <Trophy className="w-60 h-60 rotate-12 text-white hidden md:block" />
+          <Trophy className="w-48 h-48 -rotate-6 text-white" />
         </div>
 
-        <div className="relative max-w-7xl mx-auto px-4 py-6 sm:py-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="relative max-w-7xl mx-auto px-4 py-3 sm:py-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-6">
             
-            {/* Left Logo Slot */}
-            <div className="flex-shrink-0 bg-white rounded-2xl shadow-xl p-2.5 border-2 border-orange-400 flex items-center justify-center h-24 w-24 sm:h-28 sm:w-28 md:h-32 md:w-32">
+            {/* Left Logo Slot (Compact & Clean) */}
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-16 w-16 sm:h-20 sm:w-20">
               <img
                 src={accLogo}
                 alt="ACC Tournament Logo"
-                className="w-full h-full object-contain rounded-xl"
+                className="w-full h-full object-contain rounded-lg"
               />
             </div>
 
-            {/* Centered ACC Typography */}
+            {/* Centered Typography (Clean & Sized Down) */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
-              <div className="text-orange-300 font-extrabold tracking-[0.25em] text-xs sm:text-sm md:text-base uppercase drop-shadow-sm mb-1 font-['Barlow_Condensed']">
+              <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
               </div>
 
-              <div className="flex flex-col leading-[0.88] tracking-tight font-['Bebas_Neue']">
-                <span className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-white uppercase drop-shadow-md">
+              <div className="flex flex-col leading-[0.92] tracking-tight font-['Bebas_Neue']">
+                <span className="text-2xl sm:text-3xl md:text-4xl text-white uppercase drop-shadow-md">
                   ACC MEN'S BASKETBALL
                 </span>
-                <span className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl text-white uppercase tracking-normal drop-shadow-lg mt-0.5">
+                <span className="text-3xl sm:text-4xl md:text-5xl text-white uppercase tracking-normal drop-shadow-lg mt-0.5">
                   TOURNAMENT
                 </span>
               </div>
 
-              <div className="mt-3 text-blue-100 text-xs sm:text-sm font-semibold">
-                Welcome, <span className="font-extrabold text-white underline decoration-orange-400 underline-offset-4">{userName}</span>!
+              <div className="mt-1 text-blue-100 text-xs sm:text-sm font-semibold">
+                Welcome, <span className="font-extrabold text-white underline decoration-orange-400 underline-offset-2">{userName}</span>!
               </div>
             </div>
 
@@ -166,7 +165,7 @@ export default function App() {
             <div className="flex-shrink-0">
               <button
                 onClick={handleChangeName}
-                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
+                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
               >
                 <User className="w-4 h-4 text-orange-300" />
                 Change Name
@@ -175,13 +174,13 @@ export default function App() {
 
           </div>
 
-          {/* Countdown Timer */}
+          {/* Countdown Timer with Left Label */}
           {settings && (
-            <div className="mt-6 flex items-center justify-center gap-3 flex-wrap">
+            <div className="mt-3 flex items-center justify-center gap-2.5 flex-wrap">
               <span className="text-xs sm:text-sm font-extrabold text-orange-300 tracking-wider uppercase drop-shadow-sm font-['Barlow_Condensed']">
                 (countdown until brackets are locked)
               </span>
-              <div className="backdrop-blur-md bg-black/35 border border-white/20 px-4 py-1.5 rounded-2xl shadow-inner inline-block">
+              <div className="backdrop-blur-md bg-black/35 border border-white/20 px-3.5 py-1 rounded-2xl shadow-inner inline-block">
                 <CountdownTimer
                   deadline={settings.deadline}
                   onExpire={handleExpire}
@@ -198,7 +197,7 @@ export default function App() {
           <div className="flex space-x-1 overflow-x-auto">
             <button
               onClick={() => setActiveTab('bracket')}
-              className={`flex items-center gap-2 px-5 py-3.5 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
                 activeTab === 'bracket'
                   ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
                   : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
@@ -210,7 +209,7 @@ export default function App() {
 
             <button
               onClick={() => setActiveTab('leaderboard')}
-              className={`flex items-center gap-2 px-5 py-3.5 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
                 activeTab === 'leaderboard'
                   ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
                   : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
@@ -222,7 +221,7 @@ export default function App() {
 
             <button
               onClick={() => setActiveTab('payments')}
-              className={`flex items-center gap-2 px-5 py-3.5 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
                 activeTab === 'payments'
                   ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
                   : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
@@ -235,7 +234,7 @@ export default function App() {
             {isAdmin && (
               <button
                 onClick={() => setActiveTab('settings')}
-                className={`flex items-center gap-2 px-5 py-3.5 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+                className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
                   activeTab === 'settings'
                     ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
                     : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
@@ -250,7 +249,7 @@ export default function App() {
       </nav>
 
       {/* MAIN CONTENT AREA */}
-      <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full">
+      <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
         {activeTab === 'bracket' && (
           <Bracket
             isLocked={isLocked}
@@ -264,7 +263,7 @@ export default function App() {
       </main>
 
       {/* FOOTER */}
-      <footer className="bg-slate-900 text-white py-6 border-t border-slate-800 mt-auto font-['Barlow_Condensed']">
+      <footer className="bg-slate-900 text-white py-5 border-t border-slate-800 mt-auto font-['Barlow_Condensed']">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <p className="text-slate-400 text-sm sm:text-base uppercase tracking-wider">
             ACC Men's Basketball Tournament {settings?.banner_year || new Date().getFullYear()} | Entry Fee: $5.00 per bracket | Maximum 2 entries per player
