@@ -151,7 +151,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       if (error) throw error;
 
       setBracketSubmitted(true);
-      setSubmitMessage({ type: 'success', text: `Bracket (${userName}) submitted successfully! Your picks are locked in.` });
+      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber || 1} submitted successfully! Your picks are locked in.` });
     } catch (error) {
       console.error('Error submitting bracket:', error);
       setSubmitMessage({ type: 'error', text: 'Error submitting bracket. Please try again.' });
@@ -175,7 +175,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       if (error) throw error;
 
       setBracketSubmitted(false);
-      setSubmitMessage({ type: 'success', text: `Bracket (${userName}) unlocked! You can now make changes.` });
+      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber || 1} unlocked! You can now make changes.` });
     } catch (error) {
       console.error('Error unsubmitting bracket:', error);
       setSubmitMessage({ type: 'error', text: 'Error unlocking bracket. Please try again.' });
@@ -316,7 +316,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
   return (
     <div id={`bracket-${userName.replace(/\s+/g, '-')}`} className="bg-[#0b1b3d] rounded-2xl shadow-xl p-4 sm:p-6 border border-blue-900/60 mb-8 text-slate-100">
       
-      {/* Header Badge for this entry */}
+      {/* 1. Header Badge: Shows "#1 Bracket 1" or "#2 Bracket 2" */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg">
@@ -324,7 +324,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
           </div>
           <div>
             <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              <span>{userName}</span>
+              <span>Bracket #{entryNumber || 1}</span>
               {totalEntries && totalEntries > 1 && (
                 <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30">
                   Entry {entryNumber} of {totalEntries}
@@ -367,7 +367,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
         </div>
       )}
 
-      {/* 1. Tiebreaker & Submission Controls */}
+      {/* 2. Tiebreaker & Submission Controls */}
       <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex-1 w-full">
           <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
@@ -409,7 +409,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
         </div>
       </div>
 
-      {/* 2. Tiebreaker Rules Box (Directly Under Tiebreaker Input) */}
+      {/* 3. Tiebreaker Rules Box (Placed directly under the Tiebreaker input) */}
       <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 mb-6 text-xs text-blue-200">
         <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
           <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
@@ -428,7 +428,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
         </ol>
       </div>
 
-      {/* 3. Lined Tournament Tree SVG (With 50px buffer so top teams don't overlap pills) */}
+      {/* 4. Lined Tournament Tree SVG */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900">
         <div className="w-full min-w-[800px]">
           <svg
