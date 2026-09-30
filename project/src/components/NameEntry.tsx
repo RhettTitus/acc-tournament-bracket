@@ -3,7 +3,7 @@ import { Trophy, ArrowRight, Layers, Users, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface NameEntryProps {
-  onNameSubmit: (name: string) => void;
+  onNameSubmit: (name: string, isNewUser?: boolean) => void;
 }
 
 export default function NameEntry({ onNameSubmit }: NameEntryProps) {
@@ -22,10 +22,10 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     e.preventDefault();
     setError('');
 
-    // 1. Admin Login Mode (Preserved from your original code)
+    // 1. Admin Login Mode
     if (isAdminMode) {
       if (name.trim() === 'Scott' && password === 'acc') {
-        onNameSubmit('Scott');
+        onNameSubmit('Scott', false);
       } else {
         setError('Invalid admin credentials');
       }
@@ -39,7 +39,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     setLoading(true);
 
     try {
-      // Check database for existing entries matching "Name", "Name 1", or "Name 2"
       const { data: users, error: fetchError } = await supabase
         .from('users')
         .select('display_name')
@@ -50,25 +49,22 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
       const foundNames = (users || []).map((u) => u.display_name);
 
       if (foundNames.length > 0) {
-        // Returning player with existing bracket(s)
         setExistingEntries(foundNames);
         setIsReturningUser(true);
         setIsNewUser(false);
       } else {
-        // Brand new player -> Ask 1 or 2 brackets
         setIsNewUser(true);
         setIsReturningUser(false);
       }
     } catch (err) {
       console.error('Error checking user:', err);
-      // Fallback: proceed directly with entered name if query fails
-      onNameSubmit(cleanName);
+      onNameSubmit(cleanName, false);
     } finally {
       setLoading(false);
     }
   };
 
-  // Create 1 or 2 brackets for a new player
+  // Create 1 or 2 brackets for a new player (isNewUser = true)
   const handleCreateNewBrackets = async (count: 1 | 2) => {
     const cleanName = name.trim();
     setLoading(true);
@@ -90,16 +86,16 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
         });
       }
 
-      onNameSubmit(entriesToCreate[0]);
+      onNameSubmit(entriesToCreate[0], true);
     } catch (err) {
       console.error('Error creating user entries:', err);
-      onNameSubmit(entriesToCreate[0]);
+      onNameSubmit(entriesToCreate[0], true);
     } finally {
       setLoading(false);
     }
   };
 
-  // Add 2nd bracket for a returning player who only created 1
+  // Add 2nd bracket for a returning player (isNewUser = false)
   const handleAddSecondBracket = async () => {
     const cleanName = name.trim();
     setLoading(true);
@@ -110,7 +106,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
       let entry1 = existing;
       const entry2 = `${cleanName} 2`;
 
-      // If existing was "Woody", rename it to "Woody 1"
       if (existing === cleanName) {
         entry1 = `${cleanName} 1`;
         await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanName);
@@ -118,7 +113,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
         await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanName);
       }
 
-      // Create entry 2
       await supabase.from('users').insert({
         display_name: entry2,
         is_admin: false,
@@ -130,7 +124,7 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
         paid: false,
       });
 
-      onNameSubmit(entry2);
+      onNameSubmit(entry2, false);
     } catch (err) {
       console.error('Error adding 2nd bracket:', err);
       setError('Error creating second bracket.');
@@ -175,7 +169,7 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
           </div>
         )}
 
-        {/* STEP 1: INITIAL LOGIN / NAME FORM (Matches your original structure) */}
+        {/* STEP 1: INITIAL NAME INPUT */}
         {!isNewUser && !isReturningUser && (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -225,4 +219,118 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
         {/* STEP 2A: NEW USER - CHOOSE 1 OR 2 BRACKETS */}
         {isNewUser && (
           <div className="space-y-4">
-            <div className="bg-blue-50 b
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+              <span className="text-xs font-semibold text-blue-700">New Player:</span>
+              <div className="text-lg font-black text-blue-950">{name.trim()}</div>
+            </div>
+
+            <p className="text-xs font-bold text-gray-700 uppercase text-center">
+              How many brackets would you like to enter?
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleCreateNewBrackets(1)}
+                disabled={loading}
+                className="p-4 border-2 border-gray-200 hover:border-blue-600 hover:bg-blue-50 rounded-xl text-center transition-all flex flex-col items-center justify-center gap-1 group"
+              >
+                <Users className="w-6 h-6 text-gray-400 group-hover:text-blue-600" />
+                <span className="font-bold text-gray-900 text-sm">1 Bracket</span>
+                <span className="text-xs font-semibold text-gray-500">$5.00</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCreateNewBrackets(2)}
+                disabled={loading}
+                className="p-4 border-2 border-orange-400 bg-orange-50/50 hover:bg-orange-50 rounded-xl text-center transition-all flex flex-col items-center justify-center gap-1 group shadow-sm"
+              >
+                <Layers className="w-6 h-6 text-orange-600" />
+                <span className="font-bold text-gray-900 text-sm">2 Brackets</span>
+                <span className="text-xs font-extrabold text-orange-600">$10.00</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResetFlow}
+              className="w-full text-xs text-gray-500 hover:text-gray-800 font-semibold py-1.5 text-center block"
+            >
+              ← Back to change name
+            </button>
+          </div>
+        )}
+
+        {/* STEP 2B: RETURNING USER - SELECT BRACKET TO VIEW/EDIT */}
+        {isReturningUser && (
+          <div className="space-y-4">
+            <div className="bg-green-50 border border-green-200 rounded-xl p-3 text-center">
+              <span className="text-xs font-bold text-green-700 uppercase">Welcome Back!</span>
+              <div className="text-lg font-black text-gray-900">{name.trim()}</div>
+            </div>
+
+            <div className="space-y-2">
+              {existingEntries.map((entryName, idx) => (
+                <button
+                  key={entryName}
+                  type="button"
+                  onClick={() => onNameSubmit(entryName, false)}
+                  className="w-full p-3 bg-blue-50 hover:bg-blue-100 border-2 border-blue-300 rounded-xl font-bold text-blue-900 flex items-center justify-between transition-all"
+                >
+                  <span>{entryName}</span>
+                  <span className="text-xs font-bold text-blue-600 bg-white px-2 py-0.5 rounded border border-blue-200">
+                    Open Bracket #{idx + 1} →
+                  </span>
+                </button>
+              ))}
+
+              {existingEntries.length === 1 && (
+                <button
+                  type="button"
+                  onClick={handleAddSecondBracket}
+                  disabled={loading}
+                  className="w-full p-3 bg-white hover:bg-orange-50 border-2 border-dashed border-orange-400 rounded-xl font-bold text-orange-700 flex items-center justify-center gap-1.5 transition-all text-xs uppercase mt-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  + Create 2nd Bracket ({name.trim()} 2)
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResetFlow}
+              className="w-full text-xs text-gray-500 hover:text-gray-800 font-semibold py-1.5 text-center block"
+            >
+              ← Enter a different name
+            </button>
+          </div>
+        )}
+
+        {/* Toggle Admin Login */}
+        {!isNewUser && !isReturningUser && (
+          <button
+            onClick={() => {
+              setIsAdminMode(!isAdminMode);
+              setError('');
+              setPassword('');
+            }}
+            className="w-full mt-4 text-sm text-blue-600 hover:text-blue-700 font-semibold"
+          >
+            {isAdminMode ? 'Back to Player Entry' : 'Admin Login'}
+          </button>
+        )}
+
+        {/* Entry fee info footer */}
+        <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-100">
+          <p className="text-xs text-blue-800 font-bold mb-0.5">Entry Fee: $5.00 per bracket</p>
+          <p className="text-xs text-blue-700">
+            Maximum 2 brackets per player. Submit your picks before the deadline!
+          </p>
+        </div>
+
+      </div>
+    </div>
+  );
+}
