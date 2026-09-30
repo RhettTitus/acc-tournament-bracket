@@ -121,19 +121,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#071d49] text-white flex flex-col">
-      {/* COMPACT MAIN HEADER */}
+      {/* MAIN HEADER */}
       <header className="relative bg-[#0038b8] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
+        
+        {/* Subtle Silhouette Background Pattern */}
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
           <Trophy className="w-48 h-48 -rotate-12 text-white" />
           <Trophy className="w-60 h-60 rotate-12 text-white hidden md:block" />
           <Trophy className="w-48 h-48 -rotate-6 text-white" />
         </div>
 
-        <div className="relative max-w-7xl mx-auto px-4 py-3 sm:py-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-6">
+        <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
+          {/* Main Top Row: Left Logo | Centered Text | Right Button (all vertically centered) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* Left Logo Slot (Compact & Clean) */}
-            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-30 w-30 sm:h-36 sm:w-36">
+            {/* 1. Left Logo (Vertically Centered) */}
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-28 w-28 sm:h-36 sm:w-36">
               <img
                 src={accLogo}
                 alt="ACC Tournament Logo"
@@ -141,7 +144,7 @@ export default function App() {
               />
             </div>
 
-            {/* Centered Typography (Clean & Sized Down) */}
+            {/* 2. Centered ACC Graphic Lettering */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -156,16 +159,16 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-1 text-blue-100 text-xs sm:text-sm font-semibold">
+              <div className="mt-1.5 text-blue-100 text-xs sm:text-sm font-semibold">
                 Welcome, <span className="font-extrabold text-white underline decoration-orange-400 underline-offset-2">{userName}</span>!
               </div>
             </div>
 
-            {/* Right Action: Change Name Button */}
-            <div className="flex-shrink-0">
+            {/* 3. Right Action: Change Name Button (Vertically Centered) */}
+            <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleChangeName}
-                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
+                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
               >
                 <User className="w-4 h-4 text-orange-300" />
                 Change Name
@@ -176,7 +179,7 @@ export default function App() {
 
           {/* Countdown Timer with Left Label */}
           {settings && (
-            <div className="mt-3 flex items-center justify-center gap-2.5 flex-wrap">
+            <div className="mt-3.5 flex items-center justify-center gap-2.5 flex-wrap">
               <span className="text-xs sm:text-sm font-extrabold text-orange-300 tracking-wider uppercase drop-shadow-sm font-['Barlow_Condensed']">
                 (countdown until brackets are locked)
               </span>
