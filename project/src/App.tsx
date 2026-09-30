@@ -7,21 +7,37 @@ import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown } from 'lucide-react';
 
 export default function App() {
-  const [userName, setUserName] = useState<string | null>(null);
-  const [previousName, setPreviousName] = useState<string | null>(null);
+  const [baseUserName, setBaseUserName] = useState<string | null>(null);
+  const [userEntries, setUserEntries] = useState<string[]>([]);
+  const [isReturningUser, setIsReturningUser] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState('bracket');
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
   const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
-    const savedName = localStorage.getItem('acc_bracket_user');
-    if (savedName) {
-      setUserName(savedName);
-      checkAdminStatus(savedName);
+    const savedBase = localStorage.getItem('acc_bracket_base_user');
+    const savedEntriesStr = localStorage.getItem('acc_bracket_user_entries');
+
+    if (savedBase) {
+      // Ensure baseUserName never has "1" or "2" attached
+      const cleanBase = savedBase.replace(/\s+(1|2)$/, '').trim();
+      setBaseUserName(cleanBase);
+      setIsReturningUser(true);
+      checkAdminStatus(cleanBase);
+
+      if (savedEntriesStr) {
+        try {
+          setUserEntries(JSON.parse(savedEntriesStr));
+        } catch {
+          setUserEntries([cleanBase]);
+        }
+      } else {
+        setUserEntries([cleanBase]);
+      }
     }
   }, []);
 
@@ -69,6 +85,12 @@ export default function App() {
   }, [settings]);
 
   const checkAdminStatus = async (name: string) => {
+    const clean = name.replace(/\s+(1|2)$/, '').trim().toLowerCase();
+    if (clean === 'scott') {
+      setIsAdmin(true);
+      return;
+    }
+
     const { data } = await supabase
       .from('users')
       .select('is_admin')
@@ -80,116 +102,84 @@ export default function App() {
     }
   };
 
-  const handleNameSubmit = async (name: string) => {
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
+  // Called when user logs in or signs up
+  const handleNameSubmit = async (selectedName: string, isNew: boolean = false) => {
+    // Strip any trailing numbers so base name is always pure "Woody"
+    const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
+    setBaseUserName(cleanBase);
+    setIsReturningUser(!isNew);
 
-    const isAdminUser = trimmedName === 'Scott';
-
-    // Check if the new name already exists in the database
-    const { data: existingUser } = await supabase
+    const { data: userRecords } = await supabase
       .from('users')
-      .select('*')
-      .eq('display_name', trimmedName)
-      .maybeSingle();
+      .select('display_name')
+      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
 
-    // 1. If user was renaming from a previous name and the new name doesn't exist yet -> RENAME in all tables
-    if (previousName && previousName !== trimmedName && !existingUser) {
-      // Update users table
-      await supabase
-        .from('users')
-        .update({ display_name: trimmedName, is_admin: isAdminUser })
-        .eq('display_name', previousName);
+    const entries = (userRecords || []).map((u) => u.display_name);
+    const finalEntries = entries.length > 0 ? entries : [selectedName];
 
-      // Update picks table
-      await supabase
-        .from('picks')
-        .update({ user_name: trimmedName })
-        .eq('user_name', previousName);
+    // Sort entries so #1 comes first, #2 comes second
+    finalEntries.sort();
 
-      // Update payments table
-      await supabase
-        .from('payments')
-        .update({ user_name: trimmedName })
-        .eq('user_name', previousName);
-    } 
-    // 2. If it is a completely new player account
-    else if (!existingUser) {
-      await supabase.from('users').insert({
-        display_name: trimmedName,
-        is_admin: isAdminUser,
-      });
-      await supabase.from('payments').insert({ user_name: trimmedName, paid: false });
-    } 
-    // 3. If admin logs in under existing account
-    else if (isAdminUser && !existingUser.is_admin) {
-      await supabase.from('users').update({ is_admin: true }).eq('display_name', trimmedName);
-    }
-
-    setUserName(trimmedName);
-    setPreviousName(null);
-    localStorage.setItem('acc_bracket_user', trimmedName);
-
-    if (isAdminUser) {
-      setIsAdmin(true);
-    } else {
-      checkAdminStatus(trimmedName);
-    }
+    setUserEntries(finalEntries);
+    localStorage.setItem('acc_bracket_base_user', cleanBase);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+    checkAdminStatus(cleanBase);
   };
 
-  const handleChangeName = () => {
-    // Remember current name so we can rename it rather than duplicating
-    setPreviousName(userName);
-    setUserName(null);
+  // Add 2nd bracket on the fly
+  const handleAddSecondBracket = async () => {
+    if (!baseUserName || isLocked) return;
+
+    const entry2 = `${baseUserName} 2`;
+    let entry1 = userEntries[0];
+
+    if (entry1 === baseUserName) {
+      entry1 = `${baseUserName} 1`;
+      await supabase.from('users').update({ display_name: entry1 }).eq('display_name', baseUserName);
+      await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', baseUserName);
+      await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', baseUserName);
+    }
+
+    await supabase.from('users').insert({
+      display_name: entry2,
+      is_admin: false,
+      bracket_submitted: false,
+    });
+    await supabase.from('payments').insert({
+      user_name: entry2,
+      amount: 5.0,
+      paid: false,
+    });
+
+    const updated = [entry1, entry2];
+    setUserEntries(updated);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updated));
+  };
+
+  const handleLogout = () => {
+    setBaseUserName(null);
+    setUserEntries([]);
     setIsAdmin(false);
-    localStorage.removeItem('acc_bracket_user');
+    localStorage.removeItem('acc_bracket_base_user');
+    localStorage.removeItem('acc_bracket_user_entries');
   };
 
-  if (!userName) {
+  if (!baseUserName || userEntries.length === 0) {
     return <NameEntry onNameSubmit={handleNameSubmit} />;
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
 
   return (
-    <div className="min-h-screen bg-[#003ca6] text-white flex flex-col">
+    <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
+      
       {/* MAIN HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
-        
-        {/* Subtle Basketball & Trophy Watermark Silhouette Background */}
-        <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          <svg className="w-48 h-48 -rotate-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
-            <path d="M19.07 4.93c-4.08 4.08-4.08 10.06 0 14.14" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-            <line x1="12" y1="2" x2="12" y2="22" />
-          </svg>
-
-          <svg className="w-64 h-64 rotate-6 text-white hidden md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <rect x="2" y="3" width="20" height="12" rx="1" />
-            <rect x="7" y="7" width="10" height="6" />
-            <ellipse cx="12" cy="15" rx="5" ry="1.5" />
-            <path d="M7 15 L9 22 L15 22 L17 15" />
-            <line x1="9.5" y1="15" x2="11" y2="22" />
-            <line x1="14.5" y1="15" x2="13" y2="22" />
-          </svg>
-
-          <svg className="w-52 h-52 rotate-45 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
-            <path d="M19.07 4.93c-4.08 4.08-4.08 10.06 0 14.14" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-            <line x1="12" y1="2" x2="12" y2="22" />
-          </svg>
-        </div>
-
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
-          {/* Main Top Row: Left Logo | Centered Text | Right Button */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
             {/* 1. Left Logo */}
-            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-28 w-28 sm:h-36 sm:w-36">
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
               <img
                 src={accLogo}
                 alt="ACC Tournament Logo"
@@ -197,7 +187,7 @@ export default function App() {
               />
             </div>
 
-            {/* 2. Centered ACC Graphic Lettering */}
+            {/* 2. Centered Typography */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -212,25 +202,27 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-3 inline-flex items-center px-4 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-lg sm:text-xl md:text-2xl font-bold text-blue-50 shadow-inner">
-                Welcome,&nbsp;<span className="font-black text-white">{userName}</span>!
+              {/* Dynamic Welcome Greeting: Always uses clean base name (e.g. "Welcome, Woody!") */}
+              <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
+                {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
+                <span className="font-black text-white">{baseUserName}</span>!
               </div>
             </div>
 
-            {/* 3. Right Action: Change Name Button */}
+            {/* 3. Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
-                onClick={handleChangeName}
-                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/30 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold backdrop-blur-sm transition-all shadow hover:shadow-md active:scale-95 whitespace-nowrap font-['Barlow_Condensed'] uppercase tracking-wider"
               >
                 <User className="w-4 h-4 text-orange-300" />
-                Change Name
+                Switch User
               </button>
             </div>
 
           </div>
 
-          {/* Countdown Timer with Left Label */}
+          {/* Countdown Timer */}
           {settings && (
             <div className="mt-3.5 flex items-center justify-center gap-2.5 flex-wrap">
               <span className="text-xs sm:text-sm font-extrabold text-orange-300 tracking-wider uppercase drop-shadow-sm font-['Barlow_Condensed']">
@@ -260,7 +252,7 @@ export default function App() {
               }`}
             >
               <Trophy className="w-4 h-4 text-orange-500" />
-              My Bracket
+              My Bracket{userEntries.length > 1 ? 's' : ''} ({userEntries.length})
             </button>
 
             <button
@@ -306,13 +298,60 @@ export default function App() {
 
       {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
+        
+        {/* STACKED BRACKETS VIEW */}
         {activeTab === 'bracket' && (
-          <Bracket
-            isLocked={isLocked}
-            userName={userName}
-            bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
-          />
+          <div className="space-y-12">
+            
+            {/* Quick jump navigation for 2 entries */}
+            {userEntries.length > 1 && (
+              <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
+                <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
+                  You have 2 Bracket Entries:
+                </span>
+                <div className="flex gap-2">
+                  {userEntries.map((entry, idx) => (
+                    <a
+                      key={entry}
+                      href={`#bracket-${entry.replace(/\s+/g, '-')}`}
+                      className="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
+                    >
+                      <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Stacked brackets */}
+            {userEntries.map((entryName, idx) => (
+              <Bracket
+                key={entryName}
+                isLocked={isLocked}
+                userName={entryName}
+                bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
+                entryNumber={idx + 1}
+                totalEntries={userEntries.length}
+              />
+            ))}
+
+            {/* Option to create 2nd bracket if only 1 entry exists */}
+            {userEntries.length === 1 && !isLocked && (
+              <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
+                <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
+                <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
+                <button
+                  onClick={handleAddSecondBracket}
+                  className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all shadow-lg inline-flex items-center gap-2"
+                >
+                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket
+                </button>
+              </div>
+            )}
+
+          </div>
         )}
+
         {activeTab === 'leaderboard' && <Leaderboard />}
         {activeTab === 'payments' && <Payments isAdmin={isAdmin} />}
         {activeTab === 'settings' && <AdminSettings isAdmin={isAdmin} />}
