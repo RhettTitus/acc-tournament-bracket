@@ -185,10 +185,11 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-3 inline-flex items-center px-4 py-1.5 rounded-full bg-white/15 border border-
-              white/25 backdrop-blur-sm text-lg sm:text-xl md:text-2xl font-bold text-blue-50 shadow-inner">
+              {/* Option 3: Highlighted Pill Badge for Welcome Name */}
+              <div className="mt-3 inline-flex items-center px-4 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-lg sm:text-xl md:text-2xl font-bold text-blue-50 shadow-inner">
                 Welcome,&nbsp;<span className="font-black text-white">{userName}</span>!
               </div>
+            </div>
 
             {/* 3. Right Action: Change Name Button (Vertically Centered) */}
             <div className="flex-shrink-0 flex items-center justify-center">
