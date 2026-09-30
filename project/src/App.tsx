@@ -121,7 +121,7 @@ export default function App() {
   const currentYear = settings?.banner_year || new Date().getFullYear();
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#071d49] text-white flex flex-col">
       {/* MAIN HEADER */}
       <header className="relative bg-[#0038b8] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
