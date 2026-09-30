@@ -185,7 +185,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-2 text-blue-200 text-base sm:text-lg md:text-xl font-bold">
+              <div className="mt-2.5 text-blue-100 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">
                 Welcome, <span className="font-black text-white underline decoration-orange-400 decoration-2
               underline-offset-4">{userName}</span>!>
              </div>
