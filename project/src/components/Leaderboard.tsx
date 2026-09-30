@@ -27,20 +27,20 @@ const teamAbbreviations: Record<string, string> = {
 const pointValues = [1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 8, 8, 12];
 
 const roundNames = [
-  'Round 1',
-  'Round 1',
-  'Round 1',
-  'Round 2',
-  'Round 2',
-  'Round 2',
-  'Round 2',
-  'Quarterfinals',
-  'Quarterfinals',
-  'Quarterfinals',
-  'Quarterfinals',
-  'Semifinals',
-  'Semifinals',
-  'Championship',
+  'R1',
+  'R1',
+  'R1',
+  'R2',
+  'R2',
+  'R2',
+  'R2',
+  'QF',
+  'QF',
+  'QF',
+  'QF',
+  'SF',
+  'SF',
+  'Final',
 ];
 
 interface LeaderboardGame {
@@ -211,30 +211,30 @@ export default function Leaderboard() {
   }
 
   return (
-    <div className="p-6 max-w-[1500px] mx-auto">
+    <div className="p-2 sm:p-4 max-w-[1400px] mx-auto">
       {/* Top Stat Cards */}
-      <div className="mb-6 flex flex-wrap gap-4 justify-center">
-        <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-4 text-center min-w-48 shadow-sm">
-          <div className="text-sm text-blue-700 font-medium mb-1">Total Players</div>
-          <div className="text-3xl font-bold text-blue-900">{totalPlayers}</div>
+      <div className="mb-4 flex flex-wrap gap-3 justify-center">
+        <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-3 text-center min-w-36 shadow-sm">
+          <div className="text-xs text-blue-700 font-medium mb-0.5">Total Players</div>
+          <div className="text-2xl font-bold text-blue-900">{totalPlayers}</div>
         </div>
 
-        <div className="bg-green-50 border-2 border-green-300 rounded-lg p-4 text-center min-w-48 shadow-sm">
-          <DollarSign className="w-6 h-6 text-green-700 mx-auto mb-1" />
-          <div className="text-sm text-green-700 font-medium mb-1">Total Pot</div>
-          <div className="text-3xl font-bold text-green-900">${totalPot.toFixed(2)}</div>
+        <div className="bg-green-50 border-2 border-green-300 rounded-lg p-3 text-center min-w-36 shadow-sm">
+          <DollarSign className="w-5 h-5 text-green-700 mx-auto mb-0.5" />
+          <div className="text-xs text-green-700 font-medium mb-0.5">Total Pot</div>
+          <div className="text-2xl font-bold text-green-900">${totalPot.toFixed(2)}</div>
         </div>
 
         {playerScores.length > 0 && maxPoints > 0 && (
           <div
-            className={`border-2 rounded-lg p-4 text-center min-w-56 shadow-sm transition-all ${
+            className={`border-2 rounded-lg p-3 text-center min-w-48 shadow-sm transition-all ${
               isTournamentComplete ? 'bg-amber-100 border-amber-400' : 'bg-yellow-50 border-yellow-300'
             }`}
           >
-            <Trophy className={`w-6 h-6 mx-auto mb-1 ${isTournamentComplete ? 'text-amber-600' : 'text-yellow-700'}`} />
+            <Trophy className={`w-5 h-5 mx-auto mb-0.5 ${isTournamentComplete ? 'text-amber-600' : 'text-yellow-700'}`} />
             
             {/* Dynamic Title: Leader(s) vs Winner(s) */}
-            <div className="text-sm font-bold uppercase tracking-wider mb-1 text-yellow-800">
+            <div className="text-xs font-bold uppercase tracking-wider mb-0.5 text-yellow-800">
               {isTournamentComplete
                 ? winnerCount > 1
                   ? 'Tournament Winners'
@@ -244,16 +244,16 @@ export default function Leaderboard() {
                 : 'Current Leader'}
             </div>
 
-            <div className="text-xl font-extrabold text-gray-900">
+            <div className="text-lg font-extrabold text-gray-900 leading-tight">
               {(isTournamentComplete ? winningNames : leaderNames).join(', ')}
             </div>
             
-            <div className="text-sm font-semibold text-gray-700 mt-0.5">{maxPoints} pts</div>
+            <div className="text-xs font-semibold text-gray-700 mt-0.5">{maxPoints} pts</div>
 
             {/* Prize Won Display */}
             {isTournamentComplete && totalPot > 0 && (
-              <div className="mt-2 pt-2 border-t border-amber-300/80">
-                <span className="inline-block bg-green-600 text-white text-xs font-black px-2.5 py-1 rounded-full shadow-sm">
+              <div className="mt-1 pt-1 border-t border-amber-300/80">
+                <span className="inline-block bg-green-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm">
                   {winnerCount > 1
                     ? `Won $${prizePerWinner.toFixed(2)} each`
                     : `Won $${prizePerWinner.toFixed(2)}`}
@@ -264,20 +264,22 @@ export default function Leaderboard() {
         )}
       </div>
 
-      {/* Leaderboard Table */}
+      {/* Compact Leaderboard Table */}
       <div className="bg-white rounded-lg shadow-lg overflow-hidden border border-gray-300">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[1250px]">
+          <table className="w-full border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-yellow-100 text-gray-900">
-                <th className="px-3 py-2 border border-gray-300 text-center font-bold">
-                  Total<br />Points
+                <th className="px-1.5 py-1.5 border border-gray-300 text-center font-bold whitespace-nowrap">
+                  Total<br />Pts
                 </th>
-                <th className="px-4 py-2 border border-gray-300 text-left font-bold">Name</th>
+                <th className="px-2 py-1.5 border border-gray-300 text-left font-bold whitespace-nowrap min-w-[110px]">
+                  Name
+                </th>
                 {Array.from({ length: gamesCount }, (_, index) => (
                   <th
                     key={index}
-                    className={`px-3 py-2 border border-gray-300 text-center font-bold ${
+                    className={`px-1 py-1.5 border border-gray-300 text-center font-bold text-xs whitespace-nowrap ${
                       index < 3
                         ? 'bg-blue-100'
                         : index < 7
@@ -287,10 +289,12 @@ export default function Leaderboard() {
                         : 'bg-orange-100'
                     }`}
                   >
-                    Game {index + 1}
+                    G{index + 1}
                   </th>
                 ))}
-                <th className="px-3 py-2 border border-gray-300 text-center font-bold">Tiebreaker</th>
+                <th className="px-1.5 py-1.5 border border-gray-300 text-center font-bold whitespace-nowrap">
+                  TB
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -301,19 +305,19 @@ export default function Leaderboard() {
                 const isTiebreakerWinner = tiebreakerWinners.has(player.userName);
 
                 return (
-                  <tr key={player.userName} className="bg-white hover:bg-gray-50/80 transition-colors">
+                  <tr key={player.userName} className="bg-white hover:bg-gray-50 transition-colors">
                     <td
-                      className={`px-3 py-2 border border-gray-300 text-center font-bold ${
+                      className={`px-1.5 py-1 border border-gray-300 text-center font-bold ${
                         isWinnerOrLeader ? 'bg-green-400 text-gray-900' : 'text-gray-900'
                       }`}
                     >
                       {player.totalPoints}
                     </td>
-                    <td className="px-4 py-2 border border-gray-300 font-semibold text-gray-900 whitespace-nowrap">
+                    <td className="px-2 py-1 border border-gray-300 font-semibold text-gray-900 whitespace-nowrap truncate max-w-[130px]">
                       {player.userName}
                       {isTournamentComplete && winningNames.includes(player.userName) && (
-                        <span className="ml-2 text-xs font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
-                          Winner
+                        <span className="ml-1 text-[10px] font-bold text-amber-800 bg-amber-200 px-1 py-0.2 rounded border border-amber-300">
+                          Win
                         </span>
                       )}
                     </td>
@@ -327,13 +331,16 @@ export default function Leaderboard() {
                         cellClass = 'text-gray-400';
                       }
                       return (
-                        <td key={index} className={`px-3 py-2 border border-gray-300 text-center font-semibold ${cellClass}`}>
+                        <td
+                          key={index}
+                          className={`px-1 py-1 border border-gray-300 text-center font-bold text-xs tracking-tight whitespace-nowrap ${cellClass}`}
+                        >
                           {team}
                         </td>
                       );
                     })}
                     <td
-                      className={`px-3 py-2 border border-gray-300 text-center font-bold ${
+                      className={`px-1.5 py-1 border border-gray-300 text-center font-bold ${
                         isTiebreakerWinner ? 'bg-green-400 text-gray-900' : 'text-gray-900'
                       }`}
                     >
@@ -345,11 +352,11 @@ export default function Leaderboard() {
             </tbody>
             <tfoot>
               <tr className="bg-yellow-100">
-                <td className="px-3 py-2 border border-gray-300 font-bold text-gray-900" colSpan={2}>
-                  Total Possible Points
+                <td className="px-2 py-1 border border-gray-300 font-bold text-gray-900 text-xs" colSpan={2}>
+                  Total Possible Pts
                 </td>
                 {pointValues.slice(0, gamesCount).map((points, index) => (
-                  <td key={index} className="px-3 py-2 border border-gray-300 text-center font-bold">
+                  <td key={index} className="px-1 py-1 border border-gray-300 text-center font-bold text-xs">
                     {points}
                   </td>
                 ))}
@@ -359,7 +366,7 @@ export default function Leaderboard() {
                 <th className="border border-gray-300"></th>
                 <th className="border border-gray-300"></th>
                 {roundNames.slice(0, gamesCount).map((name, index) => (
-                  <th key={index} className="px-3 py-2 border border-gray-300 text-center text-sm font-bold text-gray-800">
+                  <th key={index} className="px-1 py-0.5 border border-gray-300 text-center text-[10px] font-bold text-gray-700 uppercase">
                     {name}
                   </th>
                 ))}
