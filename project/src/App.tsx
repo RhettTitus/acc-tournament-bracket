@@ -3,11 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
+import OverlapBracket from './components/OverlapBracket';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Layers } from 'lucide-react';
 
 export default function App() {
   const [baseUserName, setBaseUserName] = useState<string | null>(null);
@@ -23,7 +24,6 @@ export default function App() {
     const savedEntriesStr = localStorage.getItem('acc_bracket_user_entries');
 
     if (savedBase) {
-      // Ensure baseUserName never has "1" or "2" attached
       const cleanBase = savedBase.replace(/\s+(1|2)$/, '').trim();
       setBaseUserName(cleanBase);
       setIsReturningUser(true);
@@ -102,9 +102,7 @@ export default function App() {
     }
   };
 
-  // Called when user logs in or signs up
   const handleNameSubmit = async (selectedName: string, isNew: boolean = false) => {
-    // Strip any trailing numbers so base name is always pure "Woody"
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
     setIsReturningUser(!isNew);
@@ -116,8 +114,6 @@ export default function App() {
 
     const entries = (userRecords || []).map((u) => u.display_name);
     const finalEntries = entries.length > 0 ? entries : [selectedName];
-
-    // Sort entries so #1 comes first, #2 comes second
     finalEntries.sort();
 
     setUserEntries(finalEntries);
@@ -126,7 +122,6 @@ export default function App() {
     checkAdminStatus(cleanBase);
   };
 
-  // Add 2nd bracket on the fly
   const handleAddSecondBracket = async () => {
     if (!baseUserName || isLocked) return;
 
@@ -202,7 +197,7 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Dynamic Welcome Greeting: Always uses clean base name (e.g. "Welcome, Woody!") */}
+              {/* Welcome Banner */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
@@ -299,7 +294,7 @@ export default function App() {
       {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
         
-        {/* STACKED BRACKETS VIEW */}
+        {/* STACKED BRACKETS + OVERLAP BRACKET AT BOTTOM */}
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
@@ -309,7 +304,7 @@ export default function App() {
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
                 </span>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
                     <a
                       key={entry}
@@ -319,11 +314,17 @@ export default function App() {
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
+                  <a
+                    href="#bracket-comparison"
+                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
+                  >
+                    <Layers className="w-3 h-3" /> Jump to Overlap Bracket
+                  </a>
                 </div>
               </div>
             )}
 
-            {/* Stacked brackets */}
+            {/* Render Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -334,6 +335,15 @@ export default function App() {
                 totalEntries={userEntries.length}
               />
             ))}
+
+            {/* 3RD BRACKET: OVERLAP COMPARISON BRACKET (When user has 2 entries) */}
+            {userEntries.length > 1 && (
+              <OverlapBracket
+                entry1={userEntries[0]}
+                entry2={userEntries[1]}
+                bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
+              />
+            )}
 
             {/* Option to create 2nd bracket if only 1 entry exists */}
             {userEntries.length === 1 && !isLocked && (
