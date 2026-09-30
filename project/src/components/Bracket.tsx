@@ -230,11 +230,10 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
 
   const champion = getPickedTeamForGame(r5g1?.id);
 
-  // Layout Dimensions
+  // SVG Grid Coordinate Settings
   const slotW = 160;
   const colX = [30, 240, 450, 660, 870];
 
-  // Component to render a team sitting directly ON the underline
   const SvgTeamSlot = ({
     x,
     y,
@@ -253,7 +252,7 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
         {/* Horizontal Line Under Team */}
         <line x1={x} y1={y} x2={x + slotW} y2={y} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
         
-        {/* Clickable Team Name sitting right on the line */}
+        {/* Clickable Team Name sitting right on top of the line */}
         <foreignObject x={x} y={y - 28} width={slotW} height={28}>
           {team ? (
             <button
@@ -282,7 +281,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
     );
   };
 
-  // Function to render the smooth curved bracket tree connectors
   const renderConnector = (x1: number, y1: number, y2: number, nextX: number) => {
     const startX = x1 + slotW;
     const connectorX = startX + 22;
@@ -314,20 +312,20 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
   };
 
   return (
-    <div className="p-4 md:p-8 bg-white min-h-screen text-slate-900">
+    <div className="p-2 sm:p-4 max-w-[1400px] mx-auto text-slate-900">
       
       {/* Status Alerts */}
       {isLocked && (
-        <div className="mb-6 bg-red-50 border-2 border-red-300 rounded-lg p-4 text-center max-w-4xl mx-auto flex items-center justify-center gap-2">
-          <Lock className="w-5 h-5 text-red-700" />
-          <p className="text-red-800 font-semibold">Bracket is locked! No more changes allowed.</p>
+        <div className="mb-4 bg-red-50 border-2 border-red-300 rounded-lg p-3 text-center max-w-3xl mx-auto flex items-center justify-center gap-2">
+          <Lock className="w-4 h-4 text-red-700" />
+          <p className="text-red-800 font-semibold text-sm">Bracket is locked! No more changes allowed.</p>
         </div>
       )}
 
       {bracketSubmitted && !isLocked && (
-        <div className="mb-6 bg-green-50 border-2 border-green-300 rounded-lg p-4 text-center max-w-4xl mx-auto flex items-center justify-center gap-2">
-          <CheckCircle className="w-5 h-5 text-green-700" />
-          <p className="text-green-800 font-semibold">
+        <div className="mb-4 bg-green-50 border-2 border-green-300 rounded-lg p-3 text-center max-w-3xl mx-auto flex items-center justify-center gap-2">
+          <CheckCircle className="w-4 h-4 text-green-700" />
+          <p className="text-green-800 font-semibold text-sm">
             Your bracket has been submitted! To make changes, click the "Change Picks" button below.
           </p>
         </div>
@@ -335,26 +333,26 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
 
       {submitMessage && (
         <div
-          className={`mb-6 rounded-lg p-4 text-center max-w-4xl mx-auto border-2 ${
+          className={`mb-4 rounded-lg p-3 text-center max-w-3xl mx-auto border-2 ${
             submitMessage.type === 'success'
               ? 'bg-green-50 border-green-300 text-green-800'
               : 'bg-red-50 border-red-300 text-red-800'
           }`}
         >
-          <p className="font-semibold">{submitMessage.text}</p>
+          <p className="font-semibold text-sm">{submitMessage.text}</p>
         </div>
       )}
 
       {/* Submission Card */}
-      <div className="bg-slate-50 rounded-xl shadow-sm p-6 mb-8 max-w-3xl mx-auto border border-gray-200">
-        <div className="space-y-4">
+      <div className="bg-slate-50 rounded-xl shadow-sm p-4 sm:p-5 mb-6 max-w-3xl mx-auto border border-gray-200">
+        <div className="space-y-3">
           <div>
             <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Player Name:</label>
             <input
               type="text"
               value={userName}
               disabled
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-900 font-bold text-sm"
+              className="w-full px-3 py-1.5 border border-gray-300 rounded-lg bg-gray-100 text-gray-900 font-bold text-sm"
             />
           </div>
           <div>
@@ -367,13 +365,13 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
                 value={tiebreaker}
                 onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
                 disabled={isLocked || bracketSubmitted}
-                className="flex-1 min-w-40 px-4 py-2 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 disabled:opacity-50 font-bold text-sm bg-white"
+                className="flex-1 min-w-36 px-3 py-1.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 disabled:opacity-50 font-bold text-sm bg-white"
                 placeholder="e.g. 145"
               />
               <button
                 onClick={handleSubmitBracket}
                 disabled={isLocked || bracketSubmitted || submitting}
-                className={`px-6 py-2 rounded-lg font-bold transition-all whitespace-nowrap shadow ${
+                className={`px-5 py-1.5 rounded-lg font-bold text-sm transition-all whitespace-nowrap shadow ${
                   bracketSubmitted
                     ? 'bg-green-600 text-white cursor-default'
                     : 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed'
@@ -384,7 +382,7 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
               <button
                 onClick={handleUnsubmitBracket}
                 disabled={isLocked || !bracketSubmitted || submitting}
-                className={`px-6 py-2 rounded-lg font-bold transition-all whitespace-nowrap shadow ${
+                className={`px-4 py-1.5 rounded-lg font-bold text-sm transition-all whitespace-nowrap shadow ${
                   !bracketSubmitted || isLocked
                     ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                     : 'bg-amber-500 text-white hover:bg-amber-600'
@@ -397,30 +395,48 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
         </div>
       </div>
 
-      {/* TOURNAMENT BRACKET TREE */}
-      <div className="overflow-x-auto pb-12">
-        <div className="min-w-[1240px] mx-auto bg-white p-4">
+      {/* FULLY RESPONSIVE AUTO-SCALING BRACKET CANVAS */}
+      <div className="w-full bg-white rounded-xl shadow-md border border-gray-200 p-2 sm:p-4 overflow-x-auto">
+        <div className="w-full min-w-[750px]">
           
-          {/* Round Pill Headers (Days removed) */}
-          <div className="flex gap-[50px] mb-8 pb-3 border-b border-gray-100 pl-8">
+          <svg
+            className="w-full h-auto block"
+            viewBox="0 0 1240 1120"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {/* ================= VECTOR ROUND HEADERS ================= */}
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map(
               (title, idx) => (
-                <div key={idx} className="w-[160px] text-center flex-shrink-0">
-                  <div className="inline-block border-2 border-orange-400 rounded-full px-4 py-1 bg-white shadow-sm">
-                    <span className="font-black text-[#0038b8] text-xs tracking-wide">
-                      {title}
-                    </span>
-                  </div>
-                </div>
+                <g key={idx}>
+                  <rect
+                    x={colX[idx] + 5}
+                    y={10}
+                    width={150}
+                    height={28}
+                    rx={14}
+                    fill="#ffffff"
+                    stroke="#f97316"
+                    strokeWidth="2"
+                  />
+                  <text
+                    x={colX[idx] + 80}
+                    y={28}
+                    textAnchor="middle"
+                    fill="#0038b8"
+                    fontSize="11.5"
+                    fontWeight="900"
+                    letterSpacing="0.5"
+                    alignmentBaseline="middle"
+                  >
+                    {title}
+                  </text>
+                </g>
               )
             )}
-          </div>
 
-          {/* SVG Canvas with Connected Bracket Lines */}
-          <svg className="w-[1240px] h-[1120px]" viewBox="0 0 1240 1120">
-            
+            <line x1={20} y1={50} x2={1220} y2={50} stroke="#f1f5f9" strokeWidth="2" />
+
             {/* ================= COLUMN 1: FIRST ROUND ================= */}
-            {/* R1 G1: #10 Stanford (y=70) vs #15 Pitt (y=190) -> meets at y=130 */}
             <SvgTeamSlot
               x={colX[0]}
               y={70}
@@ -437,7 +453,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[0], 70, 190, colX[1])}
 
-            {/* R1 G2: #11 SMU (y=350) vs #14 Syracuse (y=470) -> meets at y=410 */}
             <SvgTeamSlot
               x={colX[0]}
               y={350}
@@ -454,7 +469,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[0], 350, 470, colX[1])}
 
-            {/* R1 G3: #12 Virginia Tech (y=860) vs #13 Wake Forest (y=980) -> meets at y=920 */}
             <SvgTeamSlot
               x={colX[0]}
               y={860}
@@ -472,7 +486,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             {renderConnector(colX[0], 860, 980, colX[1])}
 
             {/* ================= COLUMN 2: SECOND ROUND ================= */}
-            {/* R2 G1: Winner R1G1 (y=130) vs #7 NC State (y=250) -> meets at y=190 */}
             <SvgTeamSlot
               x={colX[1]}
               y={130}
@@ -489,7 +502,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[1], 130, 250, colX[2])}
 
-            {/* R2 G2: Winner R1G2 (y=410) vs #6 Louisville (y=530) -> meets at y=470 */}
             <SvgTeamSlot
               x={colX[1]}
               y={410}
@@ -506,7 +518,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[1], 410, 530, colX[2])}
 
-            {/* R2 G3: #8 Florida State (y=660) vs #9 California (y=780) -> meets at y=720 */}
             <SvgTeamSlot
               x={colX[1]}
               y={660}
@@ -523,7 +534,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[1], 660, 780, colX[2])}
 
-            {/* R2 G4: Winner R1G3 (y=920) vs #5 Clemson (y=1040) -> meets at y=980 */}
             <SvgTeamSlot
               x={colX[1]}
               y={920}
@@ -541,7 +551,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             {renderConnector(colX[1], 920, 1040, colX[2])}
 
             {/* ================= COLUMN 3: QUARTERFINALS ================= */}
-            {/* QF 1: #2 Virginia (y=60) vs Winner R2G1 (y=190) -> meets at y=125 */}
             <SvgTeamSlot
               x={colX[2]}
               y={60}
@@ -558,7 +567,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[2], 60, 190, colX[3])}
 
-            {/* QF 2: #3 Miami (y=340) vs Winner R2G2 (y=470) -> meets at y=405 */}
             <SvgTeamSlot
               x={colX[2]}
               y={340}
@@ -575,7 +583,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[2], 340, 470, colX[3])}
 
-            {/* QF 3: #1 Duke (y=590) vs Winner R2G3 (y=720) -> meets at y=655 */}
             <SvgTeamSlot
               x={colX[2]}
               y={590}
@@ -592,7 +599,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[2], 590, 720, colX[3])}
 
-            {/* QF 4: #4 North Carolina (y=850) vs Winner R2G4 (y=980) -> meets at y=915 */}
             <SvgTeamSlot
               x={colX[2]}
               y={850}
@@ -610,7 +616,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             {renderConnector(colX[2], 850, 980, colX[3])}
 
             {/* ================= COLUMN 4: SEMIFINALS ================= */}
-            {/* Semifinal 1: Winner QF1 (y=125) vs Winner QF2 (y=405) -> meets at y=265 */}
             <SvgTeamSlot
               x={colX[3]}
               y={125}
@@ -627,7 +632,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[3], 125, 405, colX[4])}
 
-            {/* Semifinal 2: Winner QF3 (y=655) vs Winner QF4 (y=915) -> meets at y=785 */}
             <SvgTeamSlot
               x={colX[3]}
               y={655}
@@ -645,7 +649,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             {renderConnector(colX[3], 655, 915, colX[4])}
 
             {/* ================= COLUMN 5: CHAMPIONSHIP ================= */}
-            {/* Championship: Winner Semi 1 (y=265) vs Winner Semi 2 (y=785) -> meets at y=525 */}
             <SvgTeamSlot
               x={colX[4]}
               y={265}
@@ -662,7 +665,7 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             />
             {renderConnector(colX[4], 265, 785, 1070)}
 
-            {/* Center "CHAMPIONSHIP" title near the bracket fork */}
+            {/* Center "CHAMPIONSHIP" text */}
             <text
               x={colX[4] + 80}
               y={510}
@@ -676,10 +679,8 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             </text>
 
             {/* ================= ACC CHAMPION FINISH LINE ================= */}
-            {/* Line extending right for Champion */}
             <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
             
-            {/* Champion Team sitting ON the line */}
             <foreignObject x={1070} y={495} width={150} height={28}>
               <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
                 {champion ? (
@@ -693,7 +694,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
               </div>
             </foreignObject>
 
-            {/* "ACC CHAMPION" Label underneath the line */}
             <text
               x={1145}
               y={550}
@@ -705,7 +705,6 @@ export default function Bracket({ isLocked, userName, bannerYear }: BracketProps
             >
               ACC CHAMPION
             </text>
-
           </svg>
 
         </div>
