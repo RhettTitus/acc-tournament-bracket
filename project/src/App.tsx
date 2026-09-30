@@ -126,9 +126,9 @@ export default function App() {
         
         {/* Subtle Silhouette Background Pattern */}
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          <Trophy className="w-48 h-48 -rotate-12 text-white" />
-          <Trophy className="w-60 h-60 rotate-12 text-white hidden md:block" />
-          <Trophy className="w-48 h-48 -rotate-6 text-white" />
+          <Basketball className="w-48 h-48 -rotate-12 text-white" />
+          <Basketball className="w-60 h-60 rotate-12 text-white hidden md:block" />
+          <Basketball className="w-48 h-48 -rotate-6 text-white" />
         </div>
 
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
