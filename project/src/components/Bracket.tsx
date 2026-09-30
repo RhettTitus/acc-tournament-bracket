@@ -367,69 +367,8 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
         </div>
       )}
 
-      {/* 2. Tiebreaker & Submission Controls */}
-      <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex-1 w-full">
-          <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
-            Championship Game Total Points Tiebreaker:
-          </label>
-          <input
-            type="number"
-            value={tiebreaker}
-            onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
-            disabled={isLocked || bracketSubmitted}
-            className="w-full sm:w-64 px-3 py-1.5 border-2 border-blue-900 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:opacity-50 font-bold text-sm bg-[#0a1b3f] text-white"
-            placeholder="e.g. 145"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-          <button
-            onClick={handleSubmitBracket}
-            disabled={isLocked || bracketSubmitted || submitting}
-            className={`px-5 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
-              bracketSubmitted
-                ? 'bg-green-700 text-white cursor-default opacity-80'
-                : 'bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed'
-            }`}
-          >
-            {bracketSubmitted ? 'Submitted' : submitting ? 'Submitting...' : 'Submit Bracket'}
-          </button>
-          <button
-            onClick={handleUnsubmitBracket}
-            disabled={isLocked || !bracketSubmitted || submitting}
-            className={`px-4 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
-              !bracketSubmitted || isLocked
-                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                : 'bg-amber-600 text-white hover:bg-amber-500'
-            }`}
-          >
-            Change Picks
-          </button>
-        </div>
-      </div>
-
-      {/* 3. Tiebreaker Rules Box (Placed directly under the Tiebreaker input) */}
-      <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 mb-6 text-xs text-blue-200">
-        <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
-          <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
-          Tiebreaker Rules
-        </h4>
-        <ol className="space-y-1.5 list-decimal list-inside font-medium leading-relaxed text-slate-300 pl-1">
-          <li>
-            If a player's tiebreaker score <strong className="text-white">exactly matches</strong> the actual score, that player wins. If two or more players <strong className="text-white">both guess the exact score</strong>, they split the pot equally.
-          </li>
-          <li>
-            If no player has an exact match, the winner is the player whose tiebreaker score is <strong className="text-white">closest to the actual score</strong> (whether higher or lower).
-          </li>
-          <li>
-            If two or more players tie with the same closest tiebreaker score, the pot will be <strong className="text-white">split equally</strong> among those players.
-          </li>
-        </ol>
-      </div>
-
-      {/* 4. Lined Tournament Tree SVG */}
-      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900">
+      {/* 2. Lined Tournament Tree SVG (Placed directly under the title) */}
+      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
             className="w-full h-auto block"
@@ -740,6 +679,67 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
             </text>
           </svg>
         </div>
+      </div>
+
+      {/* 3. Tiebreaker & Submission Controls (Placed under the bracket tree) */}
+      <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex-1 w-full">
+          <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
+            Championship Game Total Points Tiebreaker:
+          </label>
+          <input
+            type="number"
+            value={tiebreaker}
+            onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
+            disabled={isLocked || bracketSubmitted}
+            className="w-full sm:w-64 px-3 py-1.5 border-2 border-blue-900 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:opacity-50 font-bold text-sm bg-[#0a1b3f] text-white"
+            placeholder="e.g. 145"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <button
+            onClick={handleSubmitBracket}
+            disabled={isLocked || bracketSubmitted || submitting}
+            className={`px-5 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              bracketSubmitted
+                ? 'bg-green-700 text-white cursor-default opacity-80'
+                : 'bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed'
+            }`}
+          >
+            {bracketSubmitted ? 'Submitted' : submitting ? 'Submitting...' : 'Submit Bracket'}
+          </button>
+          <button
+            onClick={handleUnsubmitBracket}
+            disabled={isLocked || !bracketSubmitted || submitting}
+            className={`px-4 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              !bracketSubmitted || isLocked
+                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                : 'bg-amber-600 text-white hover:bg-amber-500'
+            }`}
+          >
+            Change Picks
+          </button>
+        </div>
+      </div>
+
+      {/* 4. Tiebreaker Rules Box (Placed directly under the Tiebreaker input) */}
+      <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 text-xs text-blue-200">
+        <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
+          <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
+          Tiebreaker Rules
+        </h4>
+        <ol className="space-y-1.5 list-decimal list-inside font-medium leading-relaxed text-slate-300 pl-1">
+          <li>
+            If a player's tiebreaker score <strong className="text-white">exactly matches</strong> the actual score, that player wins. If two or more players <strong className="text-white">both guess the exact score</strong>, they split the pot equally.
+          </li>
+          <li>
+            If no player has an exact match, the winner is the player whose tiebreaker score is <strong className="text-white">closest to the actual score</strong> (whether higher or lower).
+          </li>
+          <li>
+            If two or more players tie with the same closest tiebreaker score, the pot will be <strong className="text-white">split equally</strong> among those players.
+          </li>
+        </ol>
       </div>
 
     </div>
