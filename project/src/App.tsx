@@ -124,11 +124,37 @@ export default function App() {
       {/* MAIN HEADER */}
       <header className="relative bg-[#0038b8] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         
-        {/* Subtle Silhouette Background Pattern */}
+        {/* Subtle Basketball & Trophy Watermark Silhouette Background */}
         <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          <Basketball className="w-48 h-48 -rotate-12 text-white" />
-          <Basketball className="w-60 h-60 rotate-12 text-white hidden md:block" />
-          <Basketball className="w-48 h-48 -rotate-6 text-white" />
+          
+          {/* 1. Left: Basketball Silhouette */}
+          <svg className="w-48 h-48 -rotate-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
+            <path d="M19.07 4.93c-4.08 4.08-4.08 10.06 0 14.14" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="12" y1="2" x2="12" y2="22" />
+          </svg>
+
+          {/* 2. Center: Basketball Hoop & Net Silhouette (Hidden on small mobile) */}
+          <svg className="w-64 h-64 rotate-6 text-white hidden md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <rect x="2" y="3" width="20" height="12" rx="1" />
+            <rect x="7" y="7" width="10" height="6" />
+            <ellipse cx="12" cy="15" rx="5" ry="1.5" />
+            <path d="M7 15 L9 22 L15 22 L17 15" />
+            <line x1="9.5" y1="15" x2="11" y2="22" />
+            <line x1="14.5" y1="15" x2="13" y2="22" />
+          </svg>
+
+          {/* 3. Right: Spinning Basketball Silhouette */}
+          <svg className="w-52 h-52 rotate-45 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M4.93 4.93c4.08 4.08 4.08 10.06 0 14.14" />
+            <path d="M19.07 4.93c-4.08 4.08-4.08 10.06 0 14.14" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="12" y1="2" x2="12" y2="22" />
+          </svg>
+
         </div>
 
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
