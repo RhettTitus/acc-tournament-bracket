@@ -185,10 +185,10 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-1.5 text-blue-100 text-xs sm:text-sm font-semibold">
-                Welcome, <span className="font-extrabold text-white underline decoration-orange-400 underline-offset-2">{userName}</span>!
-              </div>
-            </div>
+              <div className="mt-2 text-blue-100 text-base sm:text-lg md:text-xl font-bold">
+                Welcome, <span className="font-black text-white underline decoration-orange-400 decoration-2
+              underline-offset-4">{userName}</span>!>
+             </div>
 
             {/* 3. Right Action: Change Name Button (Vertically Centered) */}
             <div className="flex-shrink-0 flex items-center justify-center">
