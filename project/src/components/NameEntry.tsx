@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Trophy, ArrowRight, Layers, Users, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -8,47 +8,57 @@ interface NameEntryProps {
 
 export default function NameEntry({ onNameSubmit }: NameEntryProps) {
   const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
-  const [isAdminMode, setIsAdminMode] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // List of all existing players to display on the home screen
+  const [allPlayers, setAllPlayers] = useState<string[]>([]);
 
   // Multi-bracket state
   const [existingEntries, setExistingEntries] = useState<string[]>([]);
   const [isReturningUser, setIsReturningUser] = useState(false);
   const [isNewUser, setIsNewUser] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    // 1. Admin Login Mode
-    if (isAdminMode) {
-      if (name.trim() === 'Scott' && password === 'acc') {
-        // Ensure Admin user exists in database upon login
-        const { data: exist } = await supabase.from('users').select('id').eq('display_name', 'Scott').maybeSingle();
-        if (!exist) {
-          await supabase.from('users').insert({ display_name: 'Scott', is_admin: true, bracket_submitted: false });
-          await supabase.from('payments').insert({ user_name: 'Scott', amount: 5.0, paid: false });
+  // Fetch all existing unique player base names when the page loads
+  useEffect(() => {
+    const fetchPlayers = async () => {
+      try {
+        const { data } = await supabase.from('users').select('display_name');
+        if (data) {
+          const baseNames = new Set<string>();
+          data.forEach((u) => {
+            const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
+            baseNames.add(base);
+          });
+          // Sort alphabetically
+          const sorted = Array.from(baseNames).sort((a, b) => a.localeCompare(b));
+          setAllPlayers(sorted);
         }
-        onNameSubmit('Scott', false);
-      } else {
-        setError('Invalid admin credentials');
+      } catch (err) {
+        console.error('Error fetching players list:', err);
       }
-      return;
-    }
+    };
+    fetchPlayers();
+  }, []);
 
-    // 2. Player Entry Mode
-    const cleanName = name.trim();
+  // Filter the player list based on what is typed in the box
+  const filteredPlayers = allPlayers.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
+
+  // Core function to check if a name is new or returning
+  const checkUserStatus = async (playerName: string) => {
+    const cleanName = playerName.trim();
     if (!cleanName) return;
 
     setLoading(true);
+    setError('');
+    setName(cleanName); // Update input field if clicked from list
 
     try {
+      // Check database for existing entries matching "Name" or "Name 2"
       const { data: users, error: fetchError } = await supabase
         .from('users')
         .select('display_name')
-        .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 2`);
+        .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 1,display_name.eq.${cleanName} 2`);
 
       if (fetchError) throw fetchError;
 
@@ -68,6 +78,11 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    checkUserStatus(name);
   };
 
   // Create 1 or 2 brackets for a NEW player
@@ -140,6 +155,7 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     setIsReturningUser(false);
     setExistingEntries([]);
     setError('');
+    setName('');
   };
 
   return (
@@ -152,16 +168,14 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
             <Trophy className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">
-            ACC Tournament Bracket
+            ACC Tournament Pool
           </h1>
           <p className="text-gray-600 text-sm">
-            {isAdminMode
-              ? 'Admin Login'
-              : isReturningUser
+            {isReturningUser
               ? 'Welcome back! Select your bracket:'
               : isNewUser
               ? 'Choose your bracket entries:'
-              : 'Enter your name to get started'}
+              : 'Enter or select your name to get started'}
           </p>
         </div>
 
@@ -171,51 +185,61 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
           </div>
         )}
 
-        {/* STEP 1: INITIAL NAME INPUT */}
+        {/* STEP 1: INITIAL NAME INPUT & PLAYER LIST */}
         {!isNewUser && !isReturningUser && (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-1">
-                {isAdminMode ? 'Username' : 'Your Name'}
-              </label>
-              <input
-                id="name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 font-medium"
-                placeholder={isAdminMode ? 'Username' : 'Enter your name'}
-                autoFocus
-              />
-            </div>
-
-            {isAdminMode && (
+          <div className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="password" className="block text-sm font-semibold text-gray-700 mb-1">
-                  Password
-                </label>
                 <input
-                  id="password"
-                  type="password"
+                  id="name"
+                  type="text"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 font-medium"
-                  placeholder="Enter password"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 font-bold text-lg text-center"
+                  placeholder="Type your name here..."
+                  autoFocus
                 />
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={loading || !name.trim()}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? 'Checking...' : isAdminMode ? 'Admin Login' : 'Continue'}
-              {!isAdminMode && <ArrowRight className="w-4 h-4" />}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading || !name.trim()}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {loading ? 'Checking...' : 'Continue'}
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            </form>
+
+            {/* Scrollable list of existing players */}
+            {allPlayers.length > 0 && (
+              <div className="pt-5 border-t border-gray-200">
+                <p className="text-xs font-extrabold text-gray-500 uppercase mb-3 tracking-wider text-center">
+                  Or select your name:
+                </p>
+                <div className="max-h-48 overflow-y-auto grid grid-cols-2 gap-2 pr-1 custom-scrollbar">
+                  {filteredPlayers.length > 0 ? (
+                    filteredPlayers.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => checkUserStatus(p)}
+                        disabled={loading}
+                        className="p-2.5 text-sm font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-900 border border-blue-200 rounded-lg transition-colors text-center truncate shadow-sm active:scale-95"
+                      >
+                        {p}
+                      </button>
+                    ))
+                  ) : (
+                    <div className="col-span-2 text-sm text-gray-400 italic text-center py-4">
+                      No players found matching "{name}"
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* STEP 2A: NEW USER - CHOOSE 1 OR 2 BRACKETS */}
@@ -309,20 +333,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
               ← Enter a different name
             </button>
           </div>
-        )}
-
-        {/* Toggle Admin Login */}
-        {!isNewUser && !isReturningUser && (
-          <button
-            onClick={() => {
-              setIsAdminMode(!isAdminMode);
-              setError('');
-              setPassword('');
-            }}
-            className="w-full mt-4 text-sm text-blue-600 hover:text-blue-700 font-semibold"
-          >
-            {isAdminMode ? 'Back to Player Entry' : 'Admin Login'}
-          </button>
         )}
 
         {/* Entry fee info footer */}
