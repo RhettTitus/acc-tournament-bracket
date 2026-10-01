@@ -4,6 +4,7 @@ import { Check, Lock, CheckCircle, Info } from 'lucide-react';
 
 interface BracketProps {
   isLocked: boolean;
+  isAdmin?: boolean;
   userName: string;
   bannerYear: string;
   entryNumber?: number;
@@ -13,6 +14,7 @@ interface BracketProps {
 
 export default function Bracket({
   isLocked,
+  isAdmin = false,
   userName,
   bannerYear,
   entryNumber = 1,
@@ -55,7 +57,7 @@ export default function Bracket({
         .select('*')
         .eq('user_name', cleanName);
 
-      // 2. If Bracket #2 has no picks yet, format it directly using Bracket #1's picks!
+      // 2. If Bracket #2 has no picks yet, copy Bracket #1's picks as starting format
       if ((!picksData || picksData.length === 0) && entryNumber === 2 && primaryUserName) {
         const { data: b1Picks } = await supabase
           .from('picks')
@@ -65,7 +67,6 @@ export default function Bracket({
         if (b1Picks && b1Picks.length > 0) {
           picksData = b1Picks;
 
-          // Clone picks in the background for Bracket 2 so edits are independent
           const clonedRecords = b1Picks.map((p) => ({
             user_name: cleanName,
             game_id: p.game_id,
@@ -82,7 +83,7 @@ export default function Bracket({
       });
       setPicks(picksMap);
 
-      // 3. Tiebreaker Handling
+      // Tiebreaker handling
       let finalTb = userRes.data?.tiebreaker_score ?? '';
       if (finalTb === '' && entryNumber === 2 && primaryUserName) {
         const { data: b1User } = await supabase
@@ -125,18 +126,31 @@ export default function Bracket({
   };
 
   const handleTeamSelection = async (gameId: string | undefined, teamId: string | undefined) => {
-    if (!gameId || !teamId || isLocked || bracketSubmitted) return;
+    if (!gameId || !teamId) return;
+
+    // Check lock status (Admins bypass lock for testing)
+    if (isLocked && !isAdmin) {
+      setSubmitMessage({ type: 'error', text: 'Tournament deadline has passed. Brackets are locked.' });
+      return;
+    }
+
+    if (bracketSubmitted) {
+      setSubmitMessage({ type: 'error', text: 'This bracket is submitted. Click "Change Picks" below to unlock it.' });
+      return;
+    }
 
     const newPicks = new Map(picks);
     newPicks.set(gameId, teamId);
     setPicks(newPicks);
+    setSubmitMessage(null);
 
     try {
+      const cleanName = userName.trim();
       const existingPick = await supabase
         .from('picks')
         .select('id')
         .eq('game_id', gameId)
-        .eq('user_name', userName)
+        .eq('user_name', cleanName)
         .maybeSingle();
 
       if (existingPick.data) {
@@ -145,7 +159,7 @@ export default function Bracket({
           .update({ picked_team_id: teamId, updated_at: new Date().toISOString() })
           .eq('id', existingPick.data.id);
       } else {
-        await supabase.from('picks').insert({ user_name: userName, game_id: gameId, picked_team_id: teamId });
+        await supabase.from('picks').insert({ user_name: cleanName, game_id: gameId, picked_team_id: teamId });
       }
     } catch (error) {
       console.error('Error saving pick:', error);
@@ -154,17 +168,20 @@ export default function Bracket({
 
   const handleTiebreakerChange = async (value: number | '') => {
     setTiebreaker(value);
-    if (isLocked || value === '') return;
+    if ((isLocked && !isAdmin) || value === '') return;
 
     try {
-      await supabase.from('users').update({ tiebreaker_score: value }).eq('display_name', userName);
+      await supabase.from('users').update({ tiebreaker_score: value }).eq('display_name', userName.trim());
     } catch (error) {
       console.error('Error saving tiebreaker:', error);
     }
   };
 
   const handleSubmitBracket = async () => {
-    if (isLocked || bracketSubmitted) return;
+    if (isLocked && !isAdmin) {
+      setSubmitMessage({ type: 'error', text: 'Deadline has passed. Cannot submit bracket.' });
+      return;
+    }
 
     const totalGames = games.length;
     const pickedGames = picks.size;
@@ -191,10 +208,11 @@ export default function Bracket({
     setSubmitMessage(null);
 
     try {
+      const cleanName = userName.trim();
       const { error } = await supabase
         .from('users')
         .update({ bracket_submitted: true, tiebreaker_score: tiebreaker })
-        .eq('display_name', userName);
+        .eq('display_name', cleanName);
 
       if (error) throw error;
 
@@ -209,26 +227,24 @@ export default function Bracket({
   };
 
   const handleUnsubmitBracket = async () => {
-    if (isLocked) return;
+    // Admins can always unlock; users can unlock before deadline
+    if (isLocked && !isAdmin) {
+      setSubmitMessage({ type: 'error', text: 'Tournament deadline has passed. Brackets cannot be modified.' });
+      return;
+    }
 
-    setSubmitting(true);
-    setSubmitMessage(null);
+    // Immediately unlock in state so user can make changes right away
+    setBracketSubmitted(false);
+    setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} unlocked! You can now click any team to change your picks.` });
 
     try {
-      const { error } = await supabase
+      const cleanName = userName.trim();
+      await supabase
         .from('users')
         .update({ bracket_submitted: false })
-        .eq('display_name', userName);
-
-      if (error) throw error;
-
-      setBracketSubmitted(false);
-      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} unlocked! You can now make changes.` });
+        .eq('display_name', cleanName);
     } catch (error) {
-      console.error('Error unsubmitting bracket:', error);
-      setSubmitMessage({ type: 'error', text: 'Error unlocking bracket. Please try again.' });
-    } finally {
-      setSubmitting(false);
+      console.error('Error updating submitted status:', error);
     }
   };
 
@@ -297,6 +313,8 @@ export default function Bracket({
     gameId?: string;
     isSelected?: boolean;
   }) => {
+    const isClickDisabled = (isLocked && !isAdmin) || bracketSubmitted || !gameId;
+
     return (
       <g>
         <line x1={x} y1={y} x2={x + slotW} y2={y} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
@@ -306,12 +324,11 @@ export default function Bracket({
             <button
               type="button"
               onClick={() => gameId && handleTeamSelection(gameId, team.id)}
-              disabled={isLocked || bracketSubmitted || !gameId}
               className={`w-full h-full flex items-center justify-between px-1 text-[13px] font-black uppercase transition-colors tracking-tight select-none ${
                 isSelected
                   ? 'bg-blue-100/80 text-[#002f9e]'
                   : 'text-[#0038b8] hover:bg-blue-50/70'
-              } ${isLocked || bracketSubmitted || !gameId ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
+              } ${isClickDisabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
             >
               <span className="truncate">
                 <span className="font-extrabold mr-1">#{team.rank}</span>
@@ -378,13 +395,13 @@ export default function Bracket({
               )}
             </h2>
             <p className="text-xs text-blue-200">
-              {bracketSubmitted ? 'Bracket picks locked in' : 'Click teams on the tree below to make your picks'}
+              {bracketSubmitted ? 'Bracket picks locked in. Click "Change Picks" below to modify.' : 'Click any team on the tree below to make your picks'}
             </p>
           </div>
         </div>
 
         <div>
-          {isLocked ? (
+          {isLocked && !isAdmin ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-950/60 text-red-300 border border-red-800">
               <Lock className="w-3.5 h-3.5" /> Brackets Locked
             </span>
@@ -412,7 +429,7 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG (Formally populates all teams) */}
+      {/* 2. Tournament Tree SVG */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
@@ -733,7 +750,7 @@ export default function Bracket({
             type="number"
             value={tiebreaker}
             onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
-            disabled={isLocked || bracketSubmitted}
+            disabled={(isLocked && !isAdmin) || bracketSubmitted}
             className="w-full sm:w-64 px-3 py-1.5 border-2 border-blue-900 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:opacity-50 font-bold text-sm bg-[#0a1b3f] text-white"
             placeholder="e.g. 145"
           />
@@ -742,7 +759,7 @@ export default function Bracket({
         <div className="flex items-center gap-2 w-full md:w-auto justify-end">
           <button
             onClick={handleSubmitBracket}
-            disabled={isLocked || bracketSubmitted || submitting}
+            disabled={(isLocked && !isAdmin) || bracketSubmitted || submitting}
             className={`px-5 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
               bracketSubmitted
                 ? 'bg-green-700 text-white cursor-default opacity-80'
@@ -753,9 +770,9 @@ export default function Bracket({
           </button>
           <button
             onClick={handleUnsubmitBracket}
-            disabled={isLocked || !bracketSubmitted || submitting}
+            disabled={(!isAdmin && isLocked) || !bracketSubmitted || submitting}
             className={`px-4 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
-              !bracketSubmitted || isLocked
+              !bracketSubmitted || (!isAdmin && isLocked)
                 ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                 : 'bg-amber-600 text-white hover:bg-amber-500'
             }`}
