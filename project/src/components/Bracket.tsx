@@ -9,7 +9,6 @@ interface BracketProps {
   bannerYear: string;
   entryNumber?: number;
   totalEntries?: number;
-  primaryUserName?: string;
 }
 
 export default function Bracket({
@@ -19,7 +18,6 @@ export default function Bracket({
   bannerYear,
   entryNumber = 1,
   totalEntries = 1,
-  primaryUserName,
 }: BracketProps) {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -38,12 +36,11 @@ export default function Bracket({
     setLoading(true);
     try {
       const cleanName = userName.trim();
-      const baseName = cleanName.replace(/\s+(1|2)$/, '').trim();
-      const searchNames = Array.from(new Set([cleanName, primaryUserName, `${baseName} 1`, baseName, `${baseName} 2`])).filter(Boolean) as string[];
 
+      // 1. Fetch tournament games, teams, and this specific user's status
       const [gamesRes, teamsRes, userRes] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
-        supabase.from('teams').select('*').order('seed'),
+        supabase.from('teams').select('*'),
         supabase.from('users').select('tiebreaker_score, bracket_submitted').eq('display_name', cleanName).maybeSingle(),
       ]);
 
@@ -51,38 +48,17 @@ export default function Bracket({
       if (teamsRes.error) throw teamsRes.error;
 
       setGames(gamesRes.data || []);
-      setTeams(teamsRes.data || []);
+      const loadedTeams = teamsRes.data || [];
+      loadedTeams.sort((a, b) => (a.rank || a.seed || 0) - (b.rank || b.seed || 0));
+      setTeams(loadedTeams);
 
-      // 1. Fetch picks for this exact bracket entry (e.g. "Woody 2")
-      let { data: picksData } = await supabase
+      // 2. Fetch picks for this exact player bracket
+      const { data: picksData, error: picksError } = await supabase
         .from('picks')
         .select('*')
         .eq('user_name', cleanName);
 
-      // 2. If this bracket has NO picks, automatically inherit Bracket 1's picks so it's formatted like Bracket 1 (NO TBDs!)
-      if (!picksData || picksData.length === 0) {
-        for (const altName of searchNames) {
-          if (altName !== cleanName) {
-            const { data: altPicks } = await supabase
-              .from('picks')
-              .select('*')
-              .eq('user_name', altName);
-
-            if (altPicks && altPicks.length > 0) {
-              picksData = altPicks;
-
-              // Save a copy under this bracket name in the background
-              const cloned = altPicks.map((p) => ({
-                user_name: cleanName,
-                game_id: p.game_id,
-                picked_team_id: p.picked_team_id,
-              }));
-              supabase.from('picks').insert(cloned).then(() => {}).catch(() => {});
-              break;
-            }
-          }
-        }
-      }
+      if (picksError) throw picksError;
 
       const picksMap = new Map<string, string>();
       (picksData || []).forEach((pick) => {
@@ -90,30 +66,12 @@ export default function Bracket({
       });
       setPicks(picksMap);
 
-      // 3. Tiebreaker Handling
-      let finalTb = userRes.data?.tiebreaker_score ?? '';
-      if (finalTb === '') {
-        for (const altName of searchNames) {
-          if (altName !== cleanName) {
-            const { data: altUser } = await supabase
-              .from('users')
-              .select('tiebreaker_score')
-              .eq('display_name', altName)
-              .not('tiebreaker_score', 'is', null)
-              .maybeSingle();
-
-            if (altUser?.tiebreaker_score) {
-              finalTb = altUser.tiebreaker_score;
-              break;
-            }
-          }
-        }
+      if (userRes.data) {
+        setTiebreaker(userRes.data.tiebreaker_score ?? '');
+        setBracketSubmitted(userRes.data.bracket_submitted ?? false);
       }
-
-      setTiebreaker(finalTb);
-      setBracketSubmitted(userRes.data?.bracket_submitted ?? false);
     } catch (error) {
-      console.error('Error loading bracket:', error);
+      console.error('Error loading bracket data:', error);
     } finally {
       setLoading(false);
     }
@@ -125,7 +83,7 @@ export default function Bracket({
   };
 
   const getTeamBySeed = (seed: number): Team | null => {
-    return teams.find((t) => t.rank === seed) || null;
+    return teams.find((t) => t.rank === seed || t.seed === seed) || null;
   };
 
   const getPickedTeamForGame = (gameId: string | undefined): Team | null => {
@@ -138,6 +96,7 @@ export default function Bracket({
     return games.find((g) => g.round === round && g.game_number === gameNumber);
   };
 
+  // Handles clicking a team to make a pick
   const handleTeamSelection = async (gameId: string | undefined, teamId: string | undefined) => {
     if (!gameId || !teamId) return;
 
@@ -151,30 +110,36 @@ export default function Bracket({
       return;
     }
 
+    // 1. Immediately update UI state so the team advances instantly
     const newPicks = new Map(picks);
     newPicks.set(gameId, teamId);
     setPicks(newPicks);
     setSubmitMessage(null);
 
+    // 2. Save pick to Supabase
     try {
       const cleanName = userName.trim();
-      const existingPick = await supabase
+      const { data: existingPick } = await supabase
         .from('picks')
         .select('id')
         .eq('game_id', gameId)
         .eq('user_name', cleanName)
         .maybeSingle();
 
-      if (existingPick.data) {
+      if (existingPick && existingPick.id) {
         await supabase
           .from('picks')
           .update({ picked_team_id: teamId, updated_at: new Date().toISOString() })
-          .eq('id', existingPick.data.id);
+          .eq('id', existingPick.id);
       } else {
-        await supabase.from('picks').insert({ user_name: cleanName, game_id: gameId, picked_team_id: teamId });
+        await supabase.from('picks').insert({
+          user_name: cleanName,
+          game_id: gameId,
+          picked_team_id: teamId,
+        });
       }
     } catch (error) {
-      console.error('Error saving pick:', error);
+      console.error('Error saving pick to database:', error);
     }
   };
 
@@ -183,7 +148,8 @@ export default function Bracket({
     if ((isLocked && !isAdmin) || value === '') return;
 
     try {
-      await supabase.from('users').update({ tiebreaker_score: value }).eq('display_name', userName.trim());
+      const cleanName = userName.trim();
+      await supabase.from('users').update({ tiebreaker_score: value }).eq('display_name', cleanName);
     } catch (error) {
       console.error('Error saving tiebreaker:', error);
     }
@@ -244,7 +210,6 @@ export default function Bracket({
       return;
     }
 
-    // Immediately unlock in state so clicking any team works right away
     setBracketSubmitted(false);
     setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} unlocked! You can now click any team to change your picks.` });
 
@@ -342,14 +307,14 @@ export default function Bracket({
               } ${isClickDisabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
             >
               <span className="truncate">
-                <span className="font-extrabold mr-1">#{team.rank}</span>
+                <span className="font-extrabold mr-1">#{team.rank || team.seed}</span>
                 <span>{team.name}</span>
               </span>
               {isSelected && <Check className="w-3.5 h-3.5 text-[#002f9e] flex-shrink-0 ml-1" />}
             </button>
           ) : (
-            <div className="w-full h-full flex items-center px-1 text-xs text-gray-400 italic select-none">
-              TBD
+            <div className="w-full h-full flex items-center px-1 text-xs text-slate-300 italic select-none">
+              —
             </div>
           )}
         </foreignObject>
@@ -440,7 +405,7 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG (Picks populated without TBD) */}
+      {/* 2. Tournament Tree SVG */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
@@ -486,14 +451,14 @@ export default function Bracket({
               y={70}
               team={getTeamBySeed(10)}
               gameId={r1g1?.id}
-              isSelected={winnerR1G1?.rank === 10}
+              isSelected={winnerR1G1?.rank === 10 || winnerR1G1?.seed === 10}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={190}
               team={getTeamBySeed(15)}
               gameId={r1g1?.id}
-              isSelected={winnerR1G1?.rank === 15}
+              isSelected={winnerR1G1?.rank === 15 || winnerR1G1?.seed === 15}
             />
             {renderConnector(colX[0], 70, 190, colX[1])}
 
@@ -502,14 +467,14 @@ export default function Bracket({
               y={350}
               team={getTeamBySeed(11)}
               gameId={r1g2?.id}
-              isSelected={winnerR1G2?.rank === 11}
+              isSelected={winnerR1G2?.rank === 11 || winnerR1G2?.seed === 11}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={470}
               team={getTeamBySeed(14)}
               gameId={r1g2?.id}
-              isSelected={winnerR1G2?.rank === 14}
+              isSelected={winnerR1G2?.rank === 14 || winnerR1G2?.seed === 14}
             />
             {renderConnector(colX[0], 350, 470, colX[1])}
 
@@ -518,14 +483,14 @@ export default function Bracket({
               y={860}
               team={getTeamBySeed(12)}
               gameId={r1g3?.id}
-              isSelected={winnerR1G3?.rank === 12}
+              isSelected={winnerR1G3?.rank === 12 || winnerR1G3?.seed === 12}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={980}
               team={getTeamBySeed(13)}
               gameId={r1g3?.id}
-              isSelected={winnerR1G3?.rank === 13}
+              isSelected={winnerR1G3?.rank === 13 || winnerR1G3?.seed === 13}
             />
             {renderConnector(colX[0], 860, 980, colX[1])}
 
@@ -542,7 +507,7 @@ export default function Bracket({
               y={250}
               team={getTeamBySeed(7)}
               gameId={r2g1?.id}
-              isSelected={winnerR2G1?.rank === 7}
+              isSelected={winnerR2G1?.rank === 7 || winnerR2G1?.seed === 7}
             />
             {renderConnector(colX[1], 130, 250, colX[2])}
 
@@ -558,7 +523,7 @@ export default function Bracket({
               y={530}
               team={getTeamBySeed(6)}
               gameId={r2g2?.id}
-              isSelected={winnerR2G2?.rank === 6}
+              isSelected={winnerR2G2?.rank === 6 || winnerR2G2?.seed === 6}
             />
             {renderConnector(colX[1], 410, 530, colX[2])}
 
@@ -567,14 +532,14 @@ export default function Bracket({
               y={660}
               team={getTeamBySeed(8)}
               gameId={r2g3?.id}
-              isSelected={winnerR2G3?.rank === 8}
+              isSelected={winnerR2G3?.rank === 8 || winnerR2G3?.seed === 8}
             />
             <SvgTeamSlot
               x={colX[1]}
               y={780}
               team={getTeamBySeed(9)}
               gameId={r2g3?.id}
-              isSelected={winnerR2G3?.rank === 9}
+              isSelected={winnerR2G3?.rank === 9 || winnerR2G3?.seed === 9}
             />
             {renderConnector(colX[1], 660, 780, colX[2])}
 
@@ -590,7 +555,7 @@ export default function Bracket({
               y={1040}
               team={getTeamBySeed(5)}
               gameId={r2g4?.id}
-              isSelected={winnerR2G4?.rank === 5}
+              isSelected={winnerR2G4?.rank === 5 || winnerR2G4?.seed === 5}
             />
             {renderConnector(colX[1], 920, 1040, colX[2])}
 
@@ -600,7 +565,7 @@ export default function Bracket({
               y={60}
               team={getTeamBySeed(2)}
               gameId={r3g1?.id}
-              isSelected={winnerR3G1?.rank === 2}
+              isSelected={winnerR3G1?.rank === 2 || winnerR3G1?.seed === 2}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -616,7 +581,7 @@ export default function Bracket({
               y={340}
               team={getTeamBySeed(3)}
               gameId={r3g2?.id}
-              isSelected={winnerR3G2?.rank === 3}
+              isSelected={winnerR3G2?.rank === 3 || winnerR3G2?.seed === 3}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -632,7 +597,7 @@ export default function Bracket({
               y={590}
               team={getTeamBySeed(1)}
               gameId={r3g3?.id}
-              isSelected={winnerR3G3?.rank === 1}
+              isSelected={winnerR3G3?.rank === 1 || winnerR3G3?.seed === 1}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -648,7 +613,7 @@ export default function Bracket({
               y={850}
               team={getTeamBySeed(4)}
               gameId={r3g4?.id}
-              isSelected={winnerR3G4?.rank === 4}
+              isSelected={winnerR3G4?.rank === 4 || winnerR3G4?.seed === 4}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -727,11 +692,11 @@ export default function Bracket({
               <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
                 {champion ? (
                   <span className="truncate">
-                    <span className="font-extrabold mr-1">#{champion.rank}</span>
+                    <span className="font-extrabold mr-1">#{champion.rank || champion.seed}</span>
                     <span>{champion.name}</span>
                   </span>
                 ) : (
-                  <span className="text-gray-400 italic text-xs">TBD</span>
+                  <span className="text-slate-300 italic text-xs">--</span>
                 )}
               </div>
             </foreignObject>
