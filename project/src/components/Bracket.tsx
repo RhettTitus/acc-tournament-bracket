@@ -8,9 +8,17 @@ interface BracketProps {
   bannerYear: string;
   entryNumber?: number;
   totalEntries?: number;
+  primaryUserName?: string;
 }
 
-export default function Bracket({ isLocked, userName, bannerYear, entryNumber, totalEntries }: BracketProps) {
+export default function Bracket({
+  isLocked,
+  userName,
+  bannerYear,
+  entryNumber = 1,
+  totalEntries = 1,
+  primaryUserName,
+}: BracketProps) {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [picks, setPicks] = useState<Map<string, string>>(new Map());
@@ -28,7 +36,6 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
     setLoading(true);
     try {
       const cleanName = userName.trim();
-      const baseName = cleanName.replace(/\s+(1|2)$/, '').trim();
 
       const [gamesRes, teamsRes, userRes] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
@@ -42,31 +49,30 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       setGames(gamesRes.data || []);
       setTeams(teamsRes.data || []);
 
-      // 1. Fetch picks for this exact bracket entry
+      // 1. Fetch picks for this exact bracket (e.g. "Woody 2")
       let { data: picksData } = await supabase
         .from('picks')
         .select('*')
         .eq('user_name', cleanName);
 
-      // 2. If Bracket #2 has no picks yet, copy Bracket #1's picks so it's formatted like Bracket #1 (No TBDs!)
-      if ((!picksData || picksData.length === 0) && (cleanName.endsWith(' 2') || entryNumber === 2)) {
-        const bracket1Names = [`${baseName} 1`, baseName];
+      // 2. If Bracket #2 has no picks yet, format it directly using Bracket #1's picks!
+      if ((!picksData || picksData.length === 0) && entryNumber === 2 && primaryUserName) {
         const { data: b1Picks } = await supabase
           .from('picks')
           .select('*')
-          .in('user_name', bracket1Names);
+          .eq('user_name', primaryUserName.trim());
 
         if (b1Picks && b1Picks.length > 0) {
           picksData = b1Picks;
 
-          // Save a copy under Bracket #2 so edits remain independent
-          const clonedPicks = b1Picks.map((p) => ({
+          // Clone picks in the background for Bracket 2 so edits are independent
+          const clonedRecords = b1Picks.map((p) => ({
             user_name: cleanName,
             game_id: p.game_id,
             picked_team_id: p.picked_team_id,
-            created_at: new Date().toISOString(),
           }));
-          await supabase.from('picks').insert(clonedPicks);
+          
+          supabase.from('picks').insert(clonedRecords).then(() => {}).catch(() => {});
         }
       }
 
@@ -76,19 +82,17 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       });
       setPicks(picksMap);
 
-      // Tiebreaker handling
+      // 3. Tiebreaker Handling
       let finalTb = userRes.data?.tiebreaker_score ?? '';
-      if (finalTb === '' && (cleanName.endsWith(' 2') || entryNumber === 2)) {
-        // Inherit Bracket 1's tiebreaker as starting point
+      if (finalTb === '' && entryNumber === 2 && primaryUserName) {
         const { data: b1User } = await supabase
           .from('users')
           .select('tiebreaker_score')
-          .or(`display_name.eq.${baseName} 1,display_name.eq.${baseName}`)
+          .eq('display_name', primaryUserName.trim())
           .maybeSingle();
 
         if (b1User?.tiebreaker_score) {
           finalTb = b1User.tiebreaker_score;
-          await supabase.from('users').update({ tiebreaker_score: finalTb }).eq('display_name', cleanName);
         }
       }
 
@@ -195,7 +199,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       if (error) throw error;
 
       setBracketSubmitted(true);
-      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber || 1} submitted successfully! Your picks are locked in.` });
+      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} submitted successfully! Your picks are locked in.` });
     } catch (error) {
       console.error('Error submitting bracket:', error);
       setSubmitMessage({ type: 'error', text: 'Error submitting bracket. Please try again.' });
@@ -219,7 +223,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       if (error) throw error;
 
       setBracketSubmitted(false);
-      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber || 1} unlocked! You can now make changes.` });
+      setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} unlocked! You can now make changes.` });
     } catch (error) {
       console.error('Error unsubmitting bracket:', error);
       setSubmitMessage({ type: 'error', text: 'Error unlocking bracket. Please try again.' });
@@ -276,7 +280,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
 
   const champion = getPickedTeamForGame(r5g1?.id);
 
-  // SVG Grid Coordinates
+  // SVG Coordinates
   const slotW = 160;
   const colX = [30, 240, 450, 660, 870];
 
@@ -362,12 +366,12 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg">
-            #{entryNumber || 1}
+            #{entryNumber}
           </div>
           <div>
             <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              <span>Bracket #{entryNumber || 1}</span>
-              {totalEntries && totalEntries > 1 && (
+              <span>Bracket #{entryNumber}</span>
+              {totalEntries > 1 && (
                 <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30">
                   Entry {entryNumber} of {totalEntries}
                 </span>
@@ -379,7 +383,6 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
           </div>
         </div>
 
-        {/* Lock / Submitted Status */}
         <div>
           {isLocked ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-950/60 text-red-300 border border-red-800">
@@ -409,7 +412,7 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
         </div>
       )}
 
-      {/* 2. Lined Tournament Tree SVG */}
+      {/* 2. Tournament Tree SVG (Formally populates all teams) */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
@@ -696,3 +699,91 @@ export default function Bracket({ isLocked, userName, bannerYear, entryNumber, t
               <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
                 {champion ? (
                   <span className="truncate">
+                    <span className="font-extrabold mr-1">#{champion.rank}</span>
+                    <span>{champion.name}</span>
+                  </span>
+                ) : (
+                  <span className="text-gray-400 italic text-xs">TBD</span>
+                )}
+              </div>
+            </foreignObject>
+
+            <text
+              x={1145}
+              y={550}
+              textAnchor="middle"
+              fill="#0038b8"
+              fontSize="15"
+              fontWeight="900"
+              letterSpacing="0.5"
+            >
+              ACC CHAMPION
+            </text>
+          </svg>
+        </div>
+      </div>
+
+      {/* 3. Tiebreaker & Submission Controls */}
+      <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex-1 w-full">
+          <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
+            Championship Game Total Points Tiebreaker:
+          </label>
+          <input
+            type="number"
+            value={tiebreaker}
+            onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
+            disabled={isLocked || bracketSubmitted}
+            className="w-full sm:w-64 px-3 py-1.5 border-2 border-blue-900 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:opacity-50 font-bold text-sm bg-[#0a1b3f] text-white"
+            placeholder="e.g. 145"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <button
+            onClick={handleSubmitBracket}
+            disabled={isLocked || bracketSubmitted || submitting}
+            className={`px-5 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              bracketSubmitted
+                ? 'bg-green-700 text-white cursor-default opacity-80'
+                : 'bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed'
+            }`}
+          >
+            {bracketSubmitted ? 'Submitted' : submitting ? 'Submitting...' : 'Submit Bracket'}
+          </button>
+          <button
+            onClick={handleUnsubmitBracket}
+            disabled={isLocked || !bracketSubmitted || submitting}
+            className={`px-4 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              !bracketSubmitted || isLocked
+                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                : 'bg-amber-600 text-white hover:bg-amber-500'
+            }`}
+          >
+            Change Picks
+          </button>
+        </div>
+      </div>
+
+      {/* 4. Tiebreaker Rules Box */}
+      <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 text-xs text-blue-200">
+        <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
+          <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
+          Tiebreaker Rules
+        </h4>
+        <ol className="space-y-1.5 list-decimal list-inside font-medium leading-relaxed text-slate-300 pl-1">
+          <li>
+            If a player's tiebreaker score <strong className="text-white">exactly matches</strong> the actual score, that player wins. If two or more players <strong className="text-white">both guess the exact score</strong>, they split the pot equally.
+          </li>
+          <li>
+            If no player has an exact match, the winner is the player whose tiebreaker score is <strong className="text-white">closest to the actual score</strong> (whether higher or lower).
+          </li>
+          <li>
+            If two or more players tie with the same closest tiebreaker score, the pot will be <strong className="text-white">split equally</strong> among those players.
+          </li>
+        </ol>
+      </div>
+
+    </div>
+  );
+}
