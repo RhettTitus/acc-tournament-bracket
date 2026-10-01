@@ -32,24 +32,29 @@ export default function App() {
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
-    const { data: userRecords } = await supabase
-      .from('users')
-      .select('display_name')
-      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
+    try {
+      const { data: userRecords } = await supabase
+        .from('users')
+        .select('display_name')
+        .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
 
-    const names = (userRecords || []).map((u) => u.display_name);
-    const uniqueNames = Array.from(new Set(names));
+      const names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
 
-    uniqueNames.sort((a, b) => {
-      if (a === cleanBase || a.endsWith('1')) return -1;
-      if (b === cleanBase || b.endsWith('1')) return 1;
-      return a.localeCompare(b);
-    });
+      // Sort so Bracket 1 is first, Bracket 2 is second
+      names.sort((a, b) => {
+        if (a === cleanBase || a.endsWith('1')) return -1;
+        if (b === cleanBase || b.endsWith('1')) return 1;
+        return a.localeCompare(b);
+      });
 
-    const finalEntries = uniqueNames.length > 0 ? uniqueNames : [cleanBase];
-    setUserEntries(finalEntries);
-    localStorage.setItem('acc_bracket_base_user', cleanBase);
-    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+      const finalEntries = names.length > 0 ? names : [cleanBase];
+      setUserEntries(finalEntries);
+      localStorage.setItem('acc_bracket_base_user', cleanBase);
+      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+    } catch (err) {
+      console.error('Error loading user entries:', err);
+      setUserEntries([cleanBase]);
+    }
   };
 
   useEffect(() => {
@@ -121,33 +126,24 @@ export default function App() {
     await loadUserEntriesFromDb(cleanBase);
   };
 
+  // Safe and instant second bracket creation for any player
   const handleAddSecondBracket = async () => {
-    if (!baseUserName || isLocked) return;
+    if (!baseUserName) return;
+    if (isLocked && !isAdmin) return;
 
     try {
       const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
-      let entry1 = `${cleanBase} 1`;
+      const entry1 = userEntries[0] || cleanBase;
       const entry2 = `${cleanBase} 2`;
 
-      const { data: existingBase } = await supabase
-        .from('users')
-        .select('id')
-        .eq('display_name', cleanBase)
-        .maybeSingle();
-
-      if (existingBase) {
-        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanBase);
-        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanBase);
-        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanBase);
-      }
-
-      const { data: existingEntry2 } = await supabase
+      // Check if entry2 already exists before inserting
+      const { data: existing2 } = await supabase
         .from('users')
         .select('id')
         .eq('display_name', entry2)
         .maybeSingle();
 
-      if (!existingEntry2) {
+      if (!existing2) {
         await supabase.from('users').insert({
           display_name: entry2,
           is_admin: false,
@@ -160,7 +156,10 @@ export default function App() {
         });
       }
 
-      await loadUserEntriesFromDb(cleanBase);
+      // Immediately update state so Bracket #2 appears instantly
+      const updated = Array.from(new Set([entry1, entry2]));
+      setUserEntries(updated);
+      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updated));
     } catch (err) {
       console.error('Error adding second bracket:', err);
     }
@@ -318,7 +317,7 @@ export default function App() {
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
                 </span>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
                     <a
                       key={entry}
@@ -338,7 +337,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Bracket #1 and Bracket #2 */}
+            {/* Render Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -360,8 +359,8 @@ export default function App() {
               />
             )}
 
-            {/* Add 2nd Bracket option */}
-            {!hasMultipleEntries && !isLocked && (
+            {/* Add 2nd Bracket button if only 1 entry currently exists */}
+            {!hasMultipleEntries && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
