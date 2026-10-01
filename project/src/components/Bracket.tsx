@@ -46,7 +46,7 @@ export default function Bracket({
       if (gamesRes.error) throw gamesRes.error;
       if (teamsRes.error) throw teamsRes.error;
 
-      // 1. Deduplicate to strictly 14 unique tournament games
+      // 1. DEDUPLICATE: Guarantee strictly 14 unique tournament games
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => {
         const key = `${g.round}-${g.game_number}`;
@@ -56,12 +56,12 @@ export default function Bracket({
       });
       setGames(Array.from(uniqueGameMap.values()));
 
-      // 2. Load teams and ensure rank is parsed as number
+      // 2. Load teams strictly by their assigned tournament rank
       const loadedTeams = teamsRes.data || [];
       loadedTeams.sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       setTeams(loadedTeams);
 
-      // 3. Load user picks for this bracket
+      // 3. Fetch user picks for this exact bracket entry
       const { data: picksData, error: picksError } = await supabase
         .from('picks')
         .select('*')
@@ -91,7 +91,7 @@ export default function Bracket({
     return teams.find((t) => t.id === id) || null;
   };
 
-  // STRICT LOOKUP: Match ONLY on assigned rank so teams can NEVER appear in multiple seed spots
+  // STRICT LOOKUP: Match only on assigned rank so teams can NEVER appear in multiple spots
   const getTeamByRank = (rankNum: number): Team | null => {
     return teams.find((t) => Number(t.rank) === Number(rankNum)) || null;
   };
@@ -119,11 +119,13 @@ export default function Bracket({
       return;
     }
 
+    // Update UI state immediately
     const newPicks = new Map(picks);
     newPicks.set(gameId, teamId);
     setPicks(newPicks);
     setSubmitMessage(null);
 
+    // Persist to Supabase
     try {
       const cleanName = userName.trim();
       const { data: existingPick } = await supabase
@@ -133,7 +135,7 @@ export default function Bracket({
         .eq('user_name', cleanName)
         .maybeSingle();
 
-      if (existingPick && existingPick.id) {
+      if (existingPick?.id) {
         await supabase
           .from('picks')
           .update({ picked_team_id: teamId, updated_at: new Date().toISOString() })
@@ -170,6 +172,11 @@ export default function Bracket({
 
     const totalGames = 14;
     const pickedGames = picks.size;
+
+    if (totalGames === 0) {
+      setSubmitMessage({ type: 'error', text: 'Tournament bracket is not available yet.' });
+      return;
+    }
 
     if (pickedGames < totalGames) {
       setSubmitMessage({
@@ -257,10 +264,8 @@ export default function Bracket({
   // Exact Seed Lookups for Tournament Bracket
   const seed10 = getTeamByRank(10);
   const seed15 = getTeamByRank(15);
-
   const seed11 = getTeamByRank(11);
   const seed14 = getTeamByRank(14);
-
   const seed12 = getTeamByRank(12);
   const seed13 = getTeamByRank(13);
 
@@ -275,7 +280,7 @@ export default function Bracket({
   const seed1 = getTeamByRank(1);
   const seed4 = getTeamByRank(4);
 
-  // Picked Winners
+  // Advancing Winners
   const winnerR1G1 = getPickedTeamForGame(r1g1?.id);
   const winnerR1G2 = getPickedTeamForGame(r1g2?.id);
   const winnerR1G3 = getPickedTeamForGame(r1g3?.id);
