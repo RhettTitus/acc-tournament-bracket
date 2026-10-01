@@ -21,28 +21,20 @@ export default function App() {
 
   useEffect(() => {
     const rawSaved = localStorage.getItem('acc_bracket_base_user') || localStorage.getItem('acc_bracket_user');
+    const adminSaved = localStorage.getItem('acc_bracket_is_admin') === 'true';
 
     if (rawSaved) {
       const cleanBase = rawSaved.replace(/\s+(1|2)$/, '').trim();
       setBaseUserName(cleanBase);
       setIsReturningUser(true);
-      checkAdminStatus(cleanBase);
+      setIsAdmin(adminSaved);
       loadUserEntriesFromDb(cleanBase);
     }
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
     try {
-      // 1. SELF-HEALING: If the DB incorrectly renamed Bracket 1 to "Name 1", change it back to "Name"
-      const { data: badName } = await supabase.from('users').select('id').eq('display_name', `${cleanBase} 1`).maybeSingle();
-      if (badName) {
-        await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', `${cleanBase} 1`);
-        await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
-        await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
-      }
-
-      // 2. Fetch the clean entries (e.g. "Scott" and "Scott 2")
-      const possibleNames = [cleanBase, `${cleanBase} 2`];
+      const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
       const { data: userRecords } = await supabase
         .from('users')
         .select('display_name')
@@ -50,10 +42,9 @@ export default function App() {
 
       const names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
 
-      // Ensure Bracket 1 (cleanBase) is always first
       names.sort((a, b) => {
-        if (a === cleanBase) return -1;
-        if (b === cleanBase) return 1;
+        if (a === cleanBase || a.endsWith('1')) return -1;
+        if (b === cleanBase || b.endsWith('1')) return 1;
         return a.localeCompare(b);
       });
 
@@ -110,62 +101,45 @@ export default function App() {
     }
   }, [settings]);
 
-  const checkAdminStatus = async (name: string) => {
-    const clean = name.replace(/\s+(1|2)$/, '').trim().toLowerCase();
-    if (clean === 'scott') {
-      setIsAdmin(true);
-      return;
-    }
-
-    const { data } = await supabase
-      .from('users')
-      .select('is_admin')
-      .eq('display_name', name)
-      .maybeSingle();
-
-    if (data?.is_admin) {
-      setIsAdmin(true);
-    }
-  };
-
-  const handleNameSubmit = async (selectedName: string, isNew: boolean = false) => {
+  // Updated to handle Admin vs Normal Login
+  const handleNameSubmit = async (selectedName: string, isNew: boolean = false, isAdminLogin: boolean = false) => {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
     setIsReturningUser(!isNew);
-    checkAdminStatus(cleanBase);
+    setIsAdmin(isAdminLogin); // Only grant Admin if they used the explicit Admin Login link
+
+    localStorage.setItem('acc_bracket_is_admin', String(isAdminLogin));
     await loadUserEntriesFromDb(cleanBase);
   };
 
-  // CLEAN ADD 2ND BRACKET: Creates "Scott 2" and leaves "Scott" untouched!
   const handleAddSecondBracket = async () => {
-    if (!baseUserName) return;
-    if (isLocked && !isAdmin) return; // Admin can add bracket even if locked
+    if (!baseUserName || isLocked) return;
 
     try {
       const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
+      let entry1 = `${cleanBase} 1`;
       const entry2 = `${cleanBase} 2`;
 
-      // Check if entry2 already exists to prevent duplicate errors
-      const { data: existingEntry2 } = await supabase
-        .from('users')
-        .select('id')
-        .eq('display_name', entry2)
-        .maybeSingle();
+      const { data: existingBase } = await supabase.from('users').select('id, password').eq('display_name', cleanBase).maybeSingle();
+
+      if (existingBase) {
+        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanBase);
+        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanBase);
+        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanBase);
+      }
+
+      const { data: existingEntry2 } = await supabase.from('users').select('id').eq('display_name', entry2).maybeSingle();
 
       if (!existingEntry2) {
         await supabase.from('users').insert({
           display_name: entry2,
-          is_admin: cleanBase.toLowerCase() === 'scott',
+          password: existingBase?.password || null, // Copy password to the 2nd bracket
+          is_admin: false,
           bracket_submitted: false,
         });
-        await supabase.from('payments').insert({
-          user_name: entry2,
-          amount: 5.0,
-          paid: false,
-        });
+        await supabase.from('payments').insert({ user_name: entry2, amount: 5.0, paid: false });
       }
 
-      // Reload to instantly show both brackets on the screen
       await loadUserEntriesFromDb(cleanBase);
     } catch (err) {
       console.error('Error adding second bracket:', err);
@@ -179,10 +153,11 @@ export default function App() {
     localStorage.removeItem('acc_bracket_base_user');
     localStorage.removeItem('acc_bracket_user');
     localStorage.removeItem('acc_bracket_user_entries');
+    localStorage.removeItem('acc_bracket_is_admin');
   };
 
   if (!baseUserName || userEntries.length === 0) {
-    return <NameEntry onNameSubmit={handleNameSubmit} />;
+    return <NameEntry onNameSubmit={handleNameSubmit} isLocked={isLocked} />;
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
@@ -191,23 +166,12 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
       
-      {/* HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
-        <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
-          <Trophy className="w-48 h-48 -rotate-12 text-white" />
-          <Trophy className="w-60 h-60 rotate-12 text-white hidden md:block" />
-          <Trophy className="w-48 h-48 -rotate-6 text-white" />
-        </div>
-
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
-              <img
-                src={accLogo}
-                alt="ACC Tournament Logo"
-                className="w-full h-full object-contain rounded-lg"
-              />
+              <img src={accLogo} alt="ACC Tournament" className="w-full h-full object-contain rounded-lg" />
             </div>
 
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
@@ -248,65 +212,30 @@ export default function App() {
                 (countdown until brackets are locked)
               </span>
               <div className="backdrop-blur-md bg-black/35 border border-white/20 px-3.5 py-1 rounded-2xl shadow-inner inline-block">
-                <CountdownTimer
-                  deadline={settings.deadline}
-                  onExpire={handleExpire}
-                />
+                <CountdownTimer deadline={settings.deadline} onExpire={handleExpire} />
               </div>
             </div>
           )}
         </div>
       </header>
 
-      {/* NAVIGATION TABS */}
       <nav className="bg-white shadow-md border-b border-gray-200 sticky top-0 z-30 font-['Barlow_Condensed']">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex space-x-1 overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('bracket')}
-              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
-                activeTab === 'bracket'
-                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
+            <button onClick={() => setActiveTab('bracket')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'bracket' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
               <Trophy className="w-4 h-4 text-orange-500" />
               My Bracket{userEntries.length > 1 ? 's' : ''} ({userEntries.length})
             </button>
-
-            <button
-              onClick={() => setActiveTab('leaderboard')}
-              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
-                activeTab === 'leaderboard'
-                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
+            <button onClick={() => setActiveTab('leaderboard')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'leaderboard' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
               <BarChart3 className="w-4 h-4 text-blue-600" />
               Leaderboard
             </button>
-
-            <button
-              onClick={() => setActiveTab('payments')}
-              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
-                activeTab === 'payments'
-                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
+            <button onClick={() => setActiveTab('payments')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'payments' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
               <DollarSign className="w-4 h-4 text-green-600" />
               Payments
             </button>
-
             {isAdmin && (
-              <button
-                onClick={() => setActiveTab('settings')}
-                className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
-                  activeTab === 'settings'
-                    ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
-                    : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-                }`}
-              >
+              <button onClick={() => setActiveTab('settings')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'settings' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
                 <Settings className="w-4 h-4 text-gray-700" />
                 Settings
               </button>
@@ -315,7 +244,6 @@ export default function App() {
         </div>
       </nav>
 
-      {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
         {activeTab === 'bracket' && (
           <div className="space-y-12">
@@ -327,25 +255,17 @@ export default function App() {
                 </span>
                 <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
-                    <a
-                      key={entry}
-                      href={`#bracket-${entry.replace(/\s+/g, '-')}`}
-                      className="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
-                    >
+                    <a key={entry} href={`#bracket-${entry.replace(/\s+/g, '-')}`} className="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition-colors flex items-center gap-1">
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
-                  <a
-                    href="#overlap-bracket"
-                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
-                  >
+                  <a href="#overlap-bracket" className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow">
                     <Layers className="w-3 h-3" /> Jump to Overlap Bracket
                   </a>
                 </div>
               </div>
             )}
 
-            {/* Brackets */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -359,7 +279,6 @@ export default function App() {
               />
             ))}
 
-            {/* OVERLAP BRACKET */}
             {hasMultipleEntries && (
               <OverlapBracket
                 entry1={userEntries[0]}
@@ -368,7 +287,6 @@ export default function App() {
               />
             )}
 
-            {/* Add 2nd Bracket Button: Visible to Admin even if locked */}
             {!hasMultipleEntries && (!isLocked || isAdmin) && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
@@ -390,7 +308,6 @@ export default function App() {
         {activeTab === 'settings' && <AdminSettings isAdmin={isAdmin} />}
       </main>
 
-      {/* FOOTER */}
       <footer className="bg-slate-900 text-white py-5 border-t border-slate-800 mt-auto font-['Barlow_Condensed']">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <p className="text-slate-400 text-sm sm:text-base uppercase tracking-wider">
