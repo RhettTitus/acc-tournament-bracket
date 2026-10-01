@@ -9,6 +9,7 @@ interface BracketProps {
   bannerYear: string;
   entryNumber?: number;
   totalEntries?: number;
+  primaryUserName?: string;
 }
 
 export default function Bracket({
@@ -18,6 +19,7 @@ export default function Bracket({
   bannerYear,
   entryNumber = 1,
   totalEntries = 1,
+  primaryUserName,
 }: BracketProps) {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -37,6 +39,7 @@ export default function Bracket({
     try {
       const cleanName = userName.trim();
       const baseName = cleanName.replace(/\s+(1|2)$/, '').trim();
+      const searchNames = Array.from(new Set([cleanName, primaryUserName, `${baseName} 1`, baseName, `${baseName} 2`])).filter(Boolean) as string[];
 
       const [gamesRes, teamsRes, userRes] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
@@ -47,7 +50,7 @@ export default function Bracket({
       if (gamesRes.error) throw gamesRes.error;
       if (teamsRes.error) throw teamsRes.error;
 
-      // DEDUPLICATE: Guarantee exactly 14 unique tournament games
+      // Deduplicate games to strictly 14 tournament games
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => {
         const key = `${g.round}-${g.game_number}`;
@@ -55,15 +58,13 @@ export default function Bracket({
           uniqueGameMap.set(key, g);
         }
       });
-      const deduplicatedGames = Array.from(uniqueGameMap.values());
-      setGames(deduplicatedGames);
+      setGames(Array.from(uniqueGameMap.values()));
 
-      // Sort teams cleanly by rank/seed
       const loadedTeams = teamsRes.data || [];
       loadedTeams.sort((a, b) => (a.rank || a.seed || 0) - (b.rank || b.seed || 0));
       setTeams(loadedTeams);
 
-      // Load user picks
+      // Fetch picks for this exact bracket entry
       let { data: picksData } = await supabase
         .from('picks')
         .select('*')
@@ -71,19 +72,24 @@ export default function Bracket({
 
       // If Bracket 2 has no picks yet, inherit Bracket 1's picks so it's fully populated
       if ((!picksData || picksData.length === 0) && (cleanName.endsWith(' 2') || entryNumber === 2)) {
-        const { data: b1Picks } = await supabase
-          .from('picks')
-          .select('*')
-          .or(`user_name.eq.${baseName} 1,user_name.eq.${baseName}`);
+        for (const altName of searchNames) {
+          if (altName !== cleanName) {
+            const { data: altPicks } = await supabase
+              .from('picks')
+              .select('*')
+              .eq('user_name', altName);
 
-        if (b1Picks && b1Picks.length > 0) {
-          picksData = b1Picks;
-          const cloned = b1Picks.map((p) => ({
-            user_name: cleanName,
-            game_id: p.game_id,
-            picked_team_id: p.picked_team_id,
-          }));
-          supabase.from('picks').insert(cloned).then(() => {}).catch(() => {});
+            if (altPicks && altPicks.length > 0) {
+              picksData = altPicks;
+              const cloned = altPicks.map((p) => ({
+                user_name: cleanName,
+                game_id: p.game_id,
+                picked_team_id: p.picked_team_id,
+              }));
+              supabase.from('picks').insert(cloned).then(() => {}).catch(() => {});
+              break;
+            }
+          }
         }
       }
 
@@ -93,10 +99,27 @@ export default function Bracket({
       });
       setPicks(picksMap);
 
-      if (userRes.data) {
-        setTiebreaker(userRes.data.tiebreaker_score ?? '');
-        setBracketSubmitted(userRes.data.bracket_submitted ?? false);
+      let finalTb = userRes.data?.tiebreaker_score ?? '';
+      if (finalTb === '') {
+        for (const altName of searchNames) {
+          if (altName !== cleanName) {
+            const { data: altUser } = await supabase
+              .from('users')
+              .select('tiebreaker_score')
+              .eq('display_name', altName)
+              .not('tiebreaker_score', 'is', null)
+              .maybeSingle();
+
+            if (altUser?.tiebreaker_score) {
+              finalTb = altUser.tiebreaker_score;
+              break;
+            }
+          }
+        }
       }
+
+      setTiebreaker(finalTb);
+      setBracketSubmitted(userRes.data?.bracket_submitted ?? false);
     } catch (error) {
       console.error('Error loading bracket data:', error);
     } finally {
@@ -185,7 +208,6 @@ export default function Bracket({
       return;
     }
 
-    // Always 14 games in an ACC tournament
     const totalGames = Math.min(games.length, 14);
     const pickedGames = picks.size;
 
@@ -220,6 +242,7 @@ export default function Bracket({
       if (error) throw error;
 
       setBracketSubmitted(true);
+      // DYNAMIC NOTIFICATION: Always states the correct Bracket #
       setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} submitted successfully! Your picks are locked in.` });
     } catch (error) {
       console.error('Error submitting bracket:', error);
@@ -297,7 +320,7 @@ export default function Bracket({
 
   const champion = getPickedTeamForGame(r5g1?.id);
 
-  // SVG Coordinates (Exact Alignment)
+  // SVG Coordinates
   const slotW = 160;
   const colX = [30, 240, 450, 660, 870];
 
@@ -430,7 +453,7 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG (Exact ACC Matchup Progression) */}
+      {/* 2. Tournament Tree SVG */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
@@ -470,7 +493,7 @@ export default function Bracket({
 
             <line x1={20} y1={50} x2={1220} y2={50} stroke="#f1f5f9" strokeWidth="2" />
 
-            {/* ================= COLUMN 1: FIRST ROUND ================= */}
+            {/* ================= COLUMN 1 ================= */}
             <SvgTeamSlot
               x={colX[0]}
               y={70}
@@ -519,7 +542,7 @@ export default function Bracket({
             />
             {renderConnector(colX[0], 860, 980, colX[1])}
 
-            {/* ================= COLUMN 2: SECOND ROUND ================= */}
+            {/* ================= COLUMN 2 ================= */}
             <SvgTeamSlot
               x={colX[1]}
               y={130}
@@ -584,7 +607,7 @@ export default function Bracket({
             />
             {renderConnector(colX[1], 920, 1040, colX[2])}
 
-            {/* ================= COLUMN 3: QUARTERFINALS ================= */}
+            {/* ================= COLUMN 3 ================= */}
             <SvgTeamSlot
               x={colX[2]}
               y={60}
@@ -649,7 +672,7 @@ export default function Bracket({
             />
             {renderConnector(colX[2], 850, 980, colX[3])}
 
-            {/* ================= COLUMN 4: SEMIFINALS ================= */}
+            {/* ================= COLUMN 4 ================= */}
             <SvgTeamSlot
               x={colX[3]}
               y={125}
@@ -682,7 +705,7 @@ export default function Bracket({
             />
             {renderConnector(colX[3], 655, 915, colX[4])}
 
-            {/* ================= COLUMN 5: CHAMPIONSHIP ================= */}
+            {/* ================= COLUMN 5 ================= */}
             <SvgTeamSlot
               x={colX[4]}
               y={265}
