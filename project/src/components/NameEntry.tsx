@@ -39,10 +39,11 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     setLoading(true);
 
     try {
+      // Check database for existing entries matching "Name" or "Name 2"
       const { data: users, error: fetchError } = await supabase
         .from('users')
         .select('display_name')
-        .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 1,display_name.eq.${cleanName} 2`);
+        .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 2`);
 
       if (fetchError) throw fetchError;
 
@@ -64,19 +65,21 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     }
   };
 
-  // Create 1 or 2 brackets for a new player (isNewUser = true)
+  // Create 1 or 2 brackets for a NEW player
   const handleCreateNewBrackets = async (count: 1 | 2) => {
     const cleanName = name.trim();
     setLoading(true);
     setError('');
 
-    const entriesToCreate = count === 1 ? [cleanName] : [`${cleanName} 1`, `${cleanName} 2`];
+    // Use "Name" and "Name 2"
+    const entriesToCreate = count === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
 
     try {
+      const isAdminUser = cleanName.toLowerCase() === 'scott';
       for (const entryName of entriesToCreate) {
         await supabase.from('users').insert({
           display_name: entryName,
-          is_admin: entryName === 'Scott',
+          is_admin: isAdminUser,
           bracket_submitted: false,
         });
         await supabase.from('payments').insert({
@@ -95,27 +98,19 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     }
   };
 
-  // Add 2nd bracket for a returning player (isNewUser = false)
+  // Add 2nd bracket for a RETURNING player
   const handleAddSecondBracket = async () => {
     const cleanName = name.trim();
     setLoading(true);
     setError('');
 
     try {
-      const existing = existingEntries[0];
-      let entry1 = existing;
       const entry2 = `${cleanName} 2`;
-
-      if (existing === cleanName) {
-        entry1 = `${cleanName} 1`;
-        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanName);
-        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanName);
-        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanName);
-      }
+      const isAdminUser = cleanName.toLowerCase() === 'scott';
 
       await supabase.from('users').insert({
         display_name: entry2,
-        is_admin: false,
+        is_admin: isAdminUser,
         bracket_submitted: false,
       });
       await supabase.from('payments').insert({
@@ -285,6 +280,7 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
                 </button>
               ))}
 
+              {/* Allow adding 2nd bracket if they currently only have 1 */}
               {existingEntries.length === 1 && (
                 <button
                   type="button"
