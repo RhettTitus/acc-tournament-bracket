@@ -169,20 +169,23 @@ export default function Leaderboard() {
   const gamesCount = Math.min(playerScores[0]?.gameScores.length || pointValues.length, pointValues.length);
   const maxPoints = playerScores.length > 0 ? playerScores[0].totalPoints : 0;
   
-  // Players tied for the highest points
+  // Players tied for highest points
   const topTiedPlayers = playerScores.filter((player) => player.totalPoints === maxPoints && maxPoints > 0);
 
-  // Determine Winners (using tiebreaker if tournament is ended and there's a tie)
+  // The actual official championship score entered in Admin Settings
+  const hasAdminEnteredFinalScore = adminTiebreaker !== null && adminTiebreaker !== undefined && Number(adminTiebreaker) > 0;
+
+  // Determine Winners
   let winningPlayers: PlayerScore[] = [];
 
   if (topTiedPlayers.length === 1) {
     winningPlayers = topTiedPlayers;
   } else if (topTiedPlayers.length > 1) {
-    if (isTournamentComplete && adminTiebreaker != null) {
+    if (isTournamentComplete && hasAdminEnteredFinalScore) {
       const withTiebreakers = topTiedPlayers.filter((p) => p.tiebreaker != null);
       if (withTiebreakers.length > 0) {
-        const minDiff = Math.min(...withTiebreakers.map((p) => Math.abs((p.tiebreaker as number) - adminTiebreaker)));
-        winningPlayers = withTiebreakers.filter((p) => Math.abs((p.tiebreaker as number) - adminTiebreaker) === minDiff);
+        const minDiff = Math.min(...withTiebreakers.map((p) => Math.abs((p.tiebreaker as number) - (adminTiebreaker as number))));
+        winningPlayers = withTiebreakers.filter((p) => Math.abs((p.tiebreaker as number) - (adminTiebreaker as number)) === minDiff);
       } else {
         winningPlayers = topTiedPlayers;
       }
@@ -196,14 +199,14 @@ export default function Leaderboard() {
   const winnerCount = winningPlayers.length;
   const prizePerWinner = winnerCount > 0 ? totalPot / winnerCount : 0;
 
-  // Track closest tiebreaker for green cell highlights
+  // CRITICAL: Tiebreaker ONLY turns green when admin has entered the final score!
   const tiebreakerWinners = new Set<string>();
-  if (adminTiebreaker != null && playerScores.length > 0) {
+  if (hasAdminEnteredFinalScore && playerScores.length > 0) {
     const playersWithTiebreaker = playerScores.filter((player) => player.tiebreaker != null);
     if (playersWithTiebreaker.length > 0) {
-      const minDiff = Math.min(...playersWithTiebreaker.map((player) => Math.abs((player.tiebreaker as number) - adminTiebreaker)));
+      const minDiff = Math.min(...playersWithTiebreaker.map((player) => Math.abs((player.tiebreaker as number) - (adminTiebreaker as number))));
       playersWithTiebreaker.forEach((player) => {
-        if (Math.abs((player.tiebreaker as number) - adminTiebreaker) === minDiff) {
+        if (Math.abs((player.tiebreaker as number) - (adminTiebreaker as number)) === minDiff) {
           tiebreakerWinners.add(player.userName);
         }
       });
@@ -233,7 +236,6 @@ export default function Leaderboard() {
           >
             <Trophy className={`w-5 h-5 mx-auto mb-0.5 ${isTournamentComplete ? 'text-amber-600' : 'text-yellow-700'}`} />
             
-            {/* Dynamic Title: Leader(s) vs Winner(s) */}
             <div className="text-xs font-bold uppercase tracking-wider mb-0.5 text-yellow-800">
               {isTournamentComplete
                 ? winnerCount > 1
@@ -250,7 +252,6 @@ export default function Leaderboard() {
             
             <div className="text-xs font-semibold text-gray-700 mt-0.5">{maxPoints} pts</div>
 
-            {/* Prize Won Display */}
             {isTournamentComplete && totalPot > 0 && (
               <div className="mt-1 pt-1 border-t border-amber-300/80">
                 <span className="inline-block bg-green-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm">
@@ -264,7 +265,7 @@ export default function Leaderboard() {
         )}
       </div>
 
-      {/* Compact Leaderboard Table */}
+      {/* Leaderboard Table */}
       <div className="bg-white rounded-lg shadow-lg overflow-hidden border border-gray-300">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs sm:text-sm">
@@ -302,7 +303,9 @@ export default function Leaderboard() {
                 const isWinnerOrLeader = isTournamentComplete
                   ? winningNames.includes(player.userName)
                   : leaderNames.includes(player.userName);
-                const isTiebreakerWinner = tiebreakerWinners.has(player.userName);
+                
+                // ONLY true if admin has entered the score!
+                const isTiebreakerWinner = hasAdminEnteredFinalScore && tiebreakerWinners.has(player.userName);
 
                 return (
                   <tr key={player.userName} className="bg-white hover:bg-gray-50 transition-colors">
@@ -339,6 +342,7 @@ export default function Leaderboard() {
                         </td>
                       );
                     })}
+                    {/* TB Cell: Only turns green when admin has entered the final score! */}
                     <td
                       className={`px-1.5 py-1 border border-gray-300 text-center font-bold ${
                         isTiebreakerWinner ? 'bg-green-400 text-gray-900' : 'text-gray-900'
