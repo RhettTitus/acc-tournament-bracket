@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
-import BracketOverlap from './components/BracketOverlap';
+import OverlapBracket from './components/OverlapBracket';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
@@ -297,7 +297,7 @@ export default function App() {
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation for 2 entries */}
+            {/* Quick jump navigation */}
             {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
@@ -314,7 +314,7 @@ export default function App() {
                     </a>
                   ))}
                   <a
-                    href="#bracket-overlap"
+                    href="#overlap-bracket"
                     className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
                   >
                     <Layers className="w-3 h-3" /> Jump to Overlap Bracket
@@ -336,16 +336,16 @@ export default function App() {
               />
             ))}
 
-            {/* 3RD BRACKET: OVERLAP BRACKET (Matches your file name BracketOverlap.tsx) */}
+            {/* 3RD BRACKET: OVERLAP BRACKET & COMPARISON MATRIX */}
             {hasMultipleEntries && (
-              <BracketOverlap
+              <OverlapBracket
                 entry1={userEntries[0]}
                 entry2={userEntries[1]}
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
               />
             )}
 
-            {/* Option to create 2nd bracket if only 1 exists */}
+            {/* Add 2nd Bracket option if only 1 exists */}
             {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
