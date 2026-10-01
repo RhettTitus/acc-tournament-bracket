@@ -127,7 +127,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     setSaving(true);
     setMessage('');
     try {
-      await supabase.from('teams').update({ rank: null }).neq('id', '00000000-0000-0000-0000-000000000000');
+      await supabase.from('games').delete().neq('id', '00000000-0000-0000-0000-000000000000');
 
       for (const [teamId, rank] of Object.entries(bulkRanks)) {
         if (rank !== '' && rank !== null) {
