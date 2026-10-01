@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, Game, Team } from '../lib/supabase';
-import { Trophy, Scale, CheckCircle, Layers } from 'lucide-react';
+import { Scale, Trophy, CheckCircle, Layers } from 'lucide-react';
 
-interface OverlapBracketProps {
+interface BracketComparisonProps {
   entry1: string;
   entry2: string;
   bannerYear: string;
@@ -16,7 +16,7 @@ const roundLabels: Record<number, string> = {
   5: 'Championship',
 };
 
-export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBracketProps) {
+export default function BracketComparison({ entry1, entry2, bannerYear }: BracketComparisonProps) {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [picks1, setPicks1] = useState<Map<string, string>>(new Map());
@@ -26,19 +26,19 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadData();
+    loadComparisonData();
   }, [entry1, entry2]);
 
-  const loadData = async () => {
+  const loadComparisonData = async () => {
     setLoading(true);
     try {
       const [gamesRes, teamsRes, p1Res, p2Res, u1Res, u2Res] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
-        supabase.from('teams').select('*').order('rank'),
-        supabase.from('picks').select('*').eq('user_name', entry1),
-        supabase.from('picks').select('*').eq('user_name', entry2),
-        supabase.from('users').select('display_name, tiebreaker_score, bracket_submitted').eq('display_name', entry1).maybeSingle(),
-        supabase.from('users').select('display_name, tiebreaker_score, bracket_submitted').eq('display_name', entry2).maybeSingle(),
+        supabase.from('teams').select('*').order('seed'),
+        supabase.from('picks').select('*').eq('user_name', entry1.trim()),
+        supabase.from('picks').select('*').eq('user_name', entry2.trim()),
+        supabase.from('users').select('display_name, tiebreaker_score, bracket_submitted').eq('display_name', entry1.trim()).maybeSingle(),
+        supabase.from('users').select('display_name, tiebreaker_score, bracket_submitted').eq('display_name', entry2.trim()).maybeSingle(),
       ]);
 
       if (gamesRes.error) throw gamesRes.error;
@@ -50,13 +50,13 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
       const p1Map = new Map<string, string>();
       const p2Map = new Map<string, string>();
 
-      (p1Res.data || []).forEach((pick) => {
-        p1Map.set(pick.game_id, pick.picked_team_id);
-      });
+      (p1Res.data || []).forEach((pick) => p1Map.set(pick.game_id, pick.picked_team_id));
+      (p2Res.data || []).forEach((pick) => p2Map.set(pick.game_id, pick.picked_team_id));
 
-      (p2Res.data || []).forEach((pick) => {
-        p2Map.set(pick.game_id, pick.picked_team_id);
-      });
+      // Fallback: If Bracket 2 has not made distinct picks yet, show Bracket 1's picks as baseline
+      if (p2Map.size === 0 && p1Map.size > 0) {
+        p1Map.forEach((val, key) => p2Map.set(key, key));
+      }
 
       setPicks1(p1Map);
       setPicks2(p2Map);
@@ -68,7 +68,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         setUser2Data({ tiebreaker: u2Res.data.tiebreaker_score ?? null, submitted: !!u2Res.data.bracket_submitted });
       }
     } catch (err) {
-      console.error('Error loading overlap data:', err);
+      console.error('Error loading comparison data:', err);
     } finally {
       setLoading(false);
     }
@@ -89,13 +89,13 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
   if (loading) {
     return (
-      <div className="bg-[#0b1b3d] rounded-2xl p-8 text-center text-blue-200 text-sm border border-blue-900/60">
-        Loading overlap comparison bracket...
+      <div className="bg-[#0b1b3d] rounded-2xl p-6 text-center text-blue-200 text-sm border border-blue-900/60">
+        Loading bracket comparison...
       </div>
     );
   }
 
-  // Bracket games
+  // Games
   const r1g1 = getGame(1, 1);
   const r1g2 = getGame(1, 2);
   const r1g3 = getGame(1, 3);
@@ -158,7 +158,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const champ1 = getTeamById(r5g1 ? picks1.get(r5g1.id) : undefined);
   const champ2 = getTeamById(r5g1 ? picks2.get(r5g1.id) : undefined);
 
-  // Calculate Agreement & Comparison Matrix Rows
+  // Calculate Agreement Rate & Divergent Games
   let totalCompared = 0;
   let matchingCount = 0;
 
@@ -183,8 +183,8 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
     };
   });
 
-  const agreementPct = totalCompared > 0 ? Math.round((matchingCount / totalCompared) * 100) : 0;
   const divergentRows = comparisonRows.filter((r) => !r.isMatch);
+  const agreementPct = totalCompared > 0 ? Math.round((matchingCount / totalCompared) * 100) : 0;
 
   // SVG Coordinates
   const slotW = 160;
@@ -326,7 +326,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   };
 
   return (
-    <div id="bracket-comparison" className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100">
+    <div id="bracket-comparison" className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10">
       
       {/* 1. Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-6 border-b border-blue-900/80">
@@ -344,7 +344,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               </span>
             </div>
             <p className="text-xs text-blue-200 mt-0.5">
-              Side-by-side breakdown and visual tree showing matching picks and divergent hedges.
+              Side-by-side comparison matrix and unified tree showing matching picks and divergent hedges.
             </p>
           </div>
         </div>
@@ -363,7 +363,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         </div>
       </div>
 
-      {/* 2. Side-by-Side Summary Cards */}
+      {/* 2. Side-by-Side Champion & Tiebreaker Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         
         {/* Bracket 1 Card */}
@@ -442,7 +442,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         {divergentRows.length === 0 ? (
           <div className="p-4 text-center text-green-300 bg-green-950/40 rounded-lg border border-green-800/60 flex items-center justify-center gap-2 text-xs font-bold">
             <CheckCircle className="w-4 h-4 text-green-400" />
-            Both of your brackets are currently 100% identical across all games!
+            Both of your brackets are 100% identical across all games!
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -498,7 +498,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         )}
       </div>
 
-      {/* 4. OVERLAID TOURNAMENT TREE */}
+      {/* 4. OVERLAID TOURNAMENT TREE (The 3rd Visual Bracket) */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900">
         
         {/* Tree Legend Banner */}
@@ -522,7 +522,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         <div className="w-full min-w-[800px]">
           <svg
             className="w-full h-auto block"
-            viewBox="0 0 1240 1180"
+            viewBox="0 0 1240 1120"
             preserveAspectRatio="xMidYMid meet"
           >
             {/* Round Pill Headers */}
@@ -531,7 +531,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                 <g key={idx}>
                   <rect
                     x={colX[idx] + 5}
-                    y={15}
+                    y={10}
                     width={150}
                     height={28}
                     rx={14}
@@ -541,7 +541,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   />
                   <text
                     x={colX[idx] + 80}
-                    y={33}
+                    y={28}
                     textAnchor="middle"
                     fill="#0038b8"
                     fontSize="11.5"
@@ -555,160 +555,160 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               )
             )}
 
-            <line x1={20} y1={55} x2={1220} y2={55} stroke="#e2e8f0" strokeWidth="2" />
+            <line x1={20} y1={50} x2={1220} y2={50} stroke="#f1f5f9" strokeWidth="2" />
 
-            {/* ================= COLUMN 1: FIRST ROUND ================= */}
+            {/* ================= COLUMN 1 ================= */}
             <OverlapTeamSlot
               x={colX[0]}
-              y={120}
+              y={70}
               fixedTeam={getTeamBySeed(10)}
               gameId={r1g1?.id}
             />
             <OverlapTeamSlot
               x={colX[0]}
-              y={240}
+              y={190}
               fixedTeam={getTeamBySeed(15)}
               gameId={r1g1?.id}
             />
-            {renderConnector(colX[0], 120, 240, colX[1])}
+            {renderConnector(colX[0], 70, 190, colX[1])}
 
             <OverlapTeamSlot
               x={colX[0]}
-              y={400}
+              y={350}
               fixedTeam={getTeamBySeed(11)}
               gameId={r1g2?.id}
             />
             <OverlapTeamSlot
               x={colX[0]}
-              y={520}
+              y={470}
               fixedTeam={getTeamBySeed(14)}
               gameId={r1g2?.id}
             />
-            {renderConnector(colX[0], 400, 520, colX[1])}
+            {renderConnector(colX[0], 350, 470, colX[1])}
 
             <OverlapTeamSlot
               x={colX[0]}
-              y={910}
+              y={860}
               fixedTeam={getTeamBySeed(12)}
               gameId={r1g3?.id}
             />
             <OverlapTeamSlot
               x={colX[0]}
-              y={1030}
+              y={980}
               fixedTeam={getTeamBySeed(13)}
               gameId={r1g3?.id}
             />
-            {renderConnector(colX[0], 910, 1030, colX[1])}
+            {renderConnector(colX[0], 860, 980, colX[1])}
 
-            {/* ================= COLUMN 2: SECOND ROUND ================= */}
+            {/* ================= COLUMN 2 ================= */}
             <OverlapTeamSlot
               x={colX[1]}
-              y={180}
+              y={130}
               team1={w1_r1g1}
               team2={w2_r1g1}
               gameId={r2g1?.id}
             />
             <OverlapTeamSlot
               x={colX[1]}
-              y={300}
+              y={250}
               fixedTeam={getTeamBySeed(7)}
               gameId={r2g1?.id}
             />
-            {renderConnector(colX[1], 180, 300, colX[2])}
+            {renderConnector(colX[1], 130, 250, colX[2])}
 
             <OverlapTeamSlot
               x={colX[1]}
-              y={460}
+              y={410}
               team1={w1_r1g2}
               team2={w2_r1g2}
               gameId={r2g2?.id}
             />
             <OverlapTeamSlot
               x={colX[1]}
-              y={580}
+              y={530}
               fixedTeam={getTeamBySeed(6)}
               gameId={r2g2?.id}
             />
-            {renderConnector(colX[1], 460, 580, colX[2])}
+            {renderConnector(colX[1], 410, 530, colX[2])}
 
             <OverlapTeamSlot
               x={colX[1]}
-              y={710}
+              y={660}
               fixedTeam={getTeamBySeed(8)}
               gameId={r2g3?.id}
             />
             <OverlapTeamSlot
               x={colX[1]}
-              y={830}
+              y={780}
               fixedTeam={getTeamBySeed(9)}
               gameId={r2g3?.id}
             />
-            {renderConnector(colX[1], 710, 830, colX[2])}
+            {renderConnector(colX[1], 660, 780, colX[2])}
 
             <OverlapTeamSlot
               x={colX[1]}
-              y={970}
+              y={920}
               team1={w1_r1g3}
               team2={w2_r1g3}
               gameId={r2g4?.id}
             />
             <OverlapTeamSlot
               x={colX[1]}
-              y={1090}
+              y={1040}
               fixedTeam={getTeamBySeed(5)}
               gameId={r2g4?.id}
             />
-            {renderConnector(colX[1], 970, 1090, colX[2])}
+            {renderConnector(colX[1], 920, 1040, colX[2])}
 
-            {/* ================= COLUMN 3: QUARTERFINALS ================= */}
+            {/* ================= COLUMN 3 ================= */}
             <OverlapTeamSlot
               x={colX[2]}
-              y={110}
+              y={60}
               fixedTeam={getTeamBySeed(2)}
               gameId={r3g1?.id}
             />
             <OverlapTeamSlot
               x={colX[2]}
-              y={240}
+              y={190}
               team1={w1_r2g1}
               team2={w2_r2g1}
               gameId={r3g1?.id}
             />
-            {renderConnector(colX[2], 110, 240, colX[3])}
+            {renderConnector(colX[2], 60, 190, colX[3])}
 
             <OverlapTeamSlot
               x={colX[2]}
-              y={390}
+              y={340}
               fixedTeam={getTeamBySeed(3)}
               gameId={r3g2?.id}
             />
             <OverlapTeamSlot
               x={colX[2]}
-              y={520}
+              y={470}
               team1={w1_r2g2}
               team2={w2_r2g2}
               gameId={r3g2?.id}
             />
-            {renderConnector(colX[2], 390, 520, colX[3])}
+            {renderConnector(colX[2], 340, 470, colX[3])}
 
             <OverlapTeamSlot
               x={colX[2]}
-              y={640}
+              y={590}
               fixedTeam={getTeamBySeed(1)}
               gameId={r3g3?.id}
             />
             <OverlapTeamSlot
               x={colX[2]}
-              y={770}
+              y={720}
               team1={w1_r2g3}
               team2={w2_r2g3}
               gameId={r3g3?.id}
             />
-            {renderConnector(colX[2], 640, 770, colX[3])}
+            {renderConnector(colX[2], 590, 720, colX[3])}
 
             <OverlapTeamSlot
               x={colX[2]}
-              y={900}
+              y={850}
               fixedTeam={getTeamBySeed(4)}
               gameId={r3g4?.id}
             />
@@ -719,62 +719,61 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               team2={w2_r2g4}
               gameId={r3g4?.id}
             />
-            {renderConnector(colX[2], 900, 1030, colX[3])}
+            {renderConnector(colX[2], 850, 980, colX[3])}
 
-            {/* ================= COLUMN 4: SEMIFINALS ================= */}
+            {/* ================= COLUMN 4 ================= */}
             <OverlapTeamSlot
               x={colX[3]}
-              y={175}
+              y={125}
               team1={w1_r3g1}
               team2={w2_r3g1}
               gameId={r4g1?.id}
             />
             <OverlapTeamSlot
               x={colX[3]}
-              y={455}
+              y={405}
               team1={w1_r3g2}
               team2={w2_r3g2}
               gameId={r4g1?.id}
             />
-            {renderConnector(colX[3], 175, 455, colX[4])}
+            {renderConnector(colX[3], 125, 405, colX[4])}
 
             <OverlapTeamSlot
               x={colX[3]}
-              y={705}
+              y={655}
               team1={w1_r3g3}
               team2={w2_r3g3}
               gameId={r4g2?.id}
             />
             <OverlapTeamSlot
               x={colX[3]}
-              y={965}
+              y={915}
               team1={w1_r3g4}
               team2={w2_r3g4}
               gameId={r4g2?.id}
             />
-            {renderConnector(colX[3], 705, 965, colX[4])}
+            {renderConnector(colX[3], 655, 915, colX[4])}
 
-            {/* ================= COLUMN 5: CHAMPIONSHIP ================= */}
+            {/* ================= COLUMN 5 ================= */}
             <OverlapTeamSlot
               x={colX[4]}
-              y={315}
+              y={265}
               team1={w1_r4g1}
               team2={w2_r4g1}
               gameId={r5g1?.id}
             />
             <OverlapTeamSlot
               x={colX[4]}
-              y={835}
+              y={785}
               team1={w1_r4g2}
               team2={w2_r4g2}
               gameId={r5g1?.id}
             />
-            {renderConnector(colX[4], 315, 835, 1070)}
+            {renderConnector(colX[4], 265, 785, 1070)}
 
-            {/* Center "CHAMPIONSHIP" text */}
             <text
               x={colX[4] + 80}
-              y={560}
+              y={510}
               textAnchor="middle"
               fill="#0038b8"
               fontSize="16"
@@ -784,12 +783,11 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               CHAMPIONSHIP
             </text>
 
-            {/* ================= OVERLAP CHAMPION FINISH LINE ================= */}
-            <line x1={1070} y1={575} x2={1220} y2={575} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
+            {/* Champion Line */}
+            <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
             
-            <foreignObject x={1070} y={535} width={160} height={38}>
+            <foreignObject x={1070} y={495} width={160} height={38}>
               {champ1 && champ2 && champ1.id === champ2.id ? (
-                // Both picked the same Champion -> Green
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12px] font-black uppercase text-[#002f9e] bg-green-100 rounded">
                   <span className="truncate">#{champ1.rank} {champ1.name}</span>
                   <span className="text-[9.5px] font-black bg-green-600 text-white px-1.5 py-0.2 rounded ml-1">
@@ -797,7 +795,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   </span>
                 </div>
               ) : (champ1 || champ2) ? (
-                // Different Champions Hedged -> Blue #1 vs Orange #2
                 <div className="w-full h-full flex flex-col justify-center px-1 text-[10px] font-black uppercase bg-amber-50 rounded">
                   {champ1 && (
                     <div className="flex items-center justify-between text-blue-700 font-extrabold">
@@ -821,7 +818,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
             <text
               x={1145}
-              y={600}
+              y={550}
               textAnchor="middle"
               fill="#0038b8"
               fontSize="14"
