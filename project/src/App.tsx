@@ -3,11 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
+import BracketComparison from './components/BracketComparison';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Scale } from 'lucide-react';
 
 export default function App() {
   const [baseUserName, setBaseUserName] = useState<string | null>(null);
@@ -164,6 +165,7 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
+  const hasMultipleEntries = userEntries.length >= 2 && userEntries[0] !== userEntries[1];
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
@@ -296,12 +298,12 @@ export default function App() {
           <div className="space-y-12">
             
             {/* Quick jump navigation */}
-            {userEntries.length > 1 && (
+            {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
                 </span>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
                     <a
                       key={entry}
@@ -311,11 +313,17 @@ export default function App() {
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
+                  <a
+                    href="#bracket-comparison"
+                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
+                  >
+                    <Scale className="w-3 h-3" /> Jump to Comparison
+                  </a>
                 </div>
               </div>
             )}
 
-            {/* Render Bracket #1 and Bracket #2 */}
+            {/* Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -324,12 +332,21 @@ export default function App() {
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
-                primaryUserName={userEntries[0]} // Passes Bracket 1 to Bracket 2
+                primaryUserName={userEntries[0]}
               />
             ))}
 
-            {/* Option to add 2nd bracket if only 1 exists */}
-            {userEntries.length === 1 && !isLocked && (
+            {/* THE COMPARISON SECTION (Shown directly below Bracket #2 when user has 2 entries) */}
+            {hasMultipleEntries && (
+              <BracketComparison
+                entry1={userEntries[0]}
+                entry2={userEntries[1]}
+                bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
+              />
+            )}
+
+            {/* Option to create 2nd bracket if only 1 exists */}
+            {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
