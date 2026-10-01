@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, Game, Team } from '../lib/supabase';
-import { Scale, Trophy, CheckCircle, Layers } from 'lucide-react';
+import { Trophy, Scale, CheckCircle, Layers } from 'lucide-react';
 
-interface BracketComparisonProps {
+interface OverlapBracketProps {
   entry1: string;
   entry2: string;
   bannerYear: string;
@@ -16,7 +16,7 @@ const roundLabels: Record<number, string> = {
   5: 'Championship',
 };
 
-export default function BracketComparison({ entry1, entry2, bannerYear }: BracketComparisonProps) {
+export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBracketProps) {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [picks1, setPicks1] = useState<Map<string, string>>(new Map());
@@ -26,10 +26,10 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadComparisonData();
+    loadData();
   }, [entry1, entry2]);
 
-  const loadComparisonData = async () => {
+  const loadData = async () => {
     setLoading(true);
     try {
       const [gamesRes, teamsRes, p1Res, p2Res, u1Res, u2Res] = await Promise.all([
@@ -55,7 +55,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
 
       // Fallback: If Bracket 2 has not made distinct picks yet, show Bracket 1's picks as baseline
       if (p2Map.size === 0 && p1Map.size > 0) {
-        p1Map.forEach((val, key) => p2Map.set(key, key));
+        p1Map.forEach((val, key) => p2Map.set(key, val));
       }
 
       setPicks1(p1Map);
@@ -68,7 +68,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
         setUser2Data({ tiebreaker: u2Res.data.tiebreaker_score ?? null, submitted: !!u2Res.data.bracket_submitted });
       }
     } catch (err) {
-      console.error('Error loading comparison data:', err);
+      console.error('Error loading overlap data:', err);
     } finally {
       setLoading(false);
     }
@@ -95,7 +95,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
     );
   }
 
-  // Games
+  // Bracket games
   const r1g1 = getGame(1, 1);
   const r1g2 = getGame(1, 2);
   const r1g3 = getGame(1, 3);
@@ -326,7 +326,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
   };
 
   return (
-    <div id="bracket-comparison" className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10">
+    <div id="overlap-bracket" className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10">
       
       {/* 1. Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-6 border-b border-blue-900/80">
@@ -337,7 +337,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight font-['Barlow_Condensed']">
-                BRACKET COMPARISON & DUAL OVERLAY
+                OVERLAP BRACKET COMPARISON
               </h2>
               <span className="text-xs font-black bg-orange-500 text-white px-2.5 py-0.5 rounded-full uppercase">
                 Bracket #1 vs. #2
@@ -442,7 +442,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
         {divergentRows.length === 0 ? (
           <div className="p-4 text-center text-green-300 bg-green-950/40 rounded-lg border border-green-800/60 flex items-center justify-center gap-2 text-xs font-bold">
             <CheckCircle className="w-4 h-4 text-green-400" />
-            Both of your brackets are 100% identical across all games!
+            Both of your brackets are currently 100% identical across all games!
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -498,7 +498,7 @@ export default function BracketComparison({ entry1, entry2, bannerYear }: Bracke
         )}
       </div>
 
-      {/* 4. OVERLAID TOURNAMENT TREE (The 3rd Visual Bracket) */}
+      {/* 4. OVERLAID TOURNAMENT TREE */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900">
         
         {/* Tree Legend Banner */}
