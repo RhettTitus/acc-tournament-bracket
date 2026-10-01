@@ -46,7 +46,7 @@ export default function Bracket({
       if (gamesRes.error) throw gamesRes.error;
       if (teamsRes.error) throw teamsRes.error;
 
-      // Deduplicate to exactly 14 tournament games
+      // 1. Deduplicate to strictly 14 unique tournament games
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => {
         const key = `${g.round}-${g.game_number}`;
@@ -56,11 +56,12 @@ export default function Bracket({
       });
       setGames(Array.from(uniqueGameMap.values()));
 
+      // 2. Load teams and ensure rank is parsed as number
       const loadedTeams = teamsRes.data || [];
-      loadedTeams.sort((a, b) => (a.rank || a.seed || 0) - (b.rank || b.seed || 0));
+      loadedTeams.sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       setTeams(loadedTeams);
 
-      // Fetch picks ONLY for this specific bracket (No cloning from Bracket 1)
+      // 3. Load user picks for this bracket
       const { data: picksData, error: picksError } = await supabase
         .from('picks')
         .select('*')
@@ -90,8 +91,9 @@ export default function Bracket({
     return teams.find((t) => t.id === id) || null;
   };
 
-  const getTeamBySeed = (seed: number): Team | null => {
-    return teams.find((t) => t.rank === seed || t.seed === seed) || null;
+  // STRICT LOOKUP: Match ONLY on assigned rank so teams can NEVER appear in multiple seed spots
+  const getTeamByRank = (rankNum: number): Team | null => {
+    return teams.find((t) => Number(t.rank) === Number(rankNum)) || null;
   };
 
   const getPickedTeamForGame = (gameId: string | undefined): Team | null => {
@@ -131,7 +133,7 @@ export default function Bracket({
         .eq('user_name', cleanName)
         .maybeSingle();
 
-      if (existingPick?.id) {
+      if (existingPick && existingPick.id) {
         await supabase
           .from('picks')
           .update({ picked_team_id: teamId, updated_at: new Date().toISOString() })
@@ -166,18 +168,13 @@ export default function Bracket({
       return;
     }
 
-    const totalGames = Math.min(games.length, 14);
+    const totalGames = 14;
     const pickedGames = picks.size;
-
-    if (totalGames === 0) {
-      setSubmitMessage({ type: 'error', text: 'Tournament bracket is not available yet.' });
-      return;
-    }
 
     if (pickedGames < totalGames) {
       setSubmitMessage({
         type: 'error',
-        text: `Please complete all ${totalGames} game picks before submitting (${pickedGames}/${totalGames} picked).`,
+        text: `Please complete all 14 game picks before submitting (${pickedGames}/14 picked).`,
       });
       return;
     }
@@ -237,7 +234,7 @@ export default function Bracket({
     );
   }
 
-  // Exact 14 Tournament Games
+  // 14 Tournament Games
   const r1g1 = getGameByRoundAndNumber(1, 1);
   const r1g2 = getGameByRoundAndNumber(1, 2);
   const r1g3 = getGameByRoundAndNumber(1, 3);
@@ -256,6 +253,27 @@ export default function Bracket({
   const r4g2 = getGameByRoundAndNumber(4, 2);
 
   const r5g1 = getGameByRoundAndNumber(5, 1);
+
+  // Exact Seed Lookups for Tournament Bracket
+  const seed10 = getTeamByRank(10);
+  const seed15 = getTeamByRank(15);
+
+  const seed11 = getTeamByRank(11);
+  const seed14 = getTeamByRank(14);
+
+  const seed12 = getTeamByRank(12);
+  const seed13 = getTeamByRank(13);
+
+  const seed7 = getTeamByRank(7);
+  const seed6 = getTeamByRank(6);
+  const seed8 = getTeamByRank(8);
+  const seed9 = getTeamByRank(9);
+  const seed5 = getTeamByRank(5);
+
+  const seed2 = getTeamByRank(2);
+  const seed3 = getTeamByRank(3);
+  const seed1 = getTeamByRank(1);
+  const seed4 = getTeamByRank(4);
 
   // Picked Winners
   const winnerR1G1 = getPickedTeamForGame(r1g1?.id);
@@ -312,7 +330,7 @@ export default function Bracket({
               } ${isClickDisabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
             >
               <span className="truncate">
-                <span className="font-extrabold mr-1">#{team.rank || team.seed}</span>
+                <span className="font-extrabold mr-1">#{team.rank}</span>
                 <span>{team.name}</span>
               </span>
               {isSelected && <Check className="w-3.5 h-3.5 text-[#002f9e] flex-shrink-0 ml-1" />}
@@ -410,7 +428,7 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG */}
+      {/* 2. Tournament Tree SVG (Exact ACC Matchup Order) */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
@@ -451,55 +469,59 @@ export default function Bracket({
             <line x1={20} y1={50} x2={1220} y2={50} stroke="#f1f5f9" strokeWidth="2" />
 
             {/* ================= COLUMN 1: FIRST ROUND ================= */}
+            {/* Game 1-1: #10 vs #15 */}
             <SvgTeamSlot
               x={colX[0]}
               y={70}
-              team={getTeamBySeed(10)}
+              team={seed10}
               gameId={r1g1?.id}
-              isSelected={winnerR1G1?.rank === 10 || winnerR1G1?.seed === 10}
+              isSelected={winnerR1G1?.rank === 10}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={190}
-              team={getTeamBySeed(15)}
+              team={seed15}
               gameId={r1g1?.id}
-              isSelected={winnerR1G1?.rank === 15 || winnerR1G1?.seed === 15}
+              isSelected={winnerR1G1?.rank === 15}
             />
             {renderConnector(colX[0], 70, 190, colX[1])}
 
+            {/* Game 1-2: #11 vs #14 */}
             <SvgTeamSlot
               x={colX[0]}
               y={350}
-              team={getTeamBySeed(11)}
+              team={seed11}
               gameId={r1g2?.id}
-              isSelected={winnerR1G2?.rank === 11 || winnerR1G2?.seed === 11}
+              isSelected={winnerR1G2?.rank === 11}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={470}
-              team={getTeamBySeed(14)}
+              team={seed14}
               gameId={r1g2?.id}
-              isSelected={winnerR1G2?.rank === 14 || winnerR1G2?.seed === 14}
+              isSelected={winnerR1G2?.rank === 14}
             />
             {renderConnector(colX[0], 350, 470, colX[1])}
 
+            {/* Game 1-3: #12 vs #13 */}
             <SvgTeamSlot
               x={colX[0]}
               y={860}
-              team={getTeamBySeed(12)}
+              team={seed12}
               gameId={r1g3?.id}
-              isSelected={winnerR1G3?.rank === 12 || winnerR1G3?.seed === 12}
+              isSelected={winnerR1G3?.rank === 12}
             />
             <SvgTeamSlot
               x={colX[0]}
               y={980}
-              team={getTeamBySeed(13)}
+              team={seed13}
               gameId={r1g3?.id}
-              isSelected={winnerR1G3?.rank === 13 || winnerR1G3?.seed === 13}
+              isSelected={winnerR1G3?.rank === 13}
             />
             {renderConnector(colX[0], 860, 980, colX[1])}
 
             {/* ================= COLUMN 2: SECOND ROUND ================= */}
+            {/* Game 2-1: Winner R1G1 vs #7 */}
             <SvgTeamSlot
               x={colX[1]}
               y={130}
@@ -510,12 +532,13 @@ export default function Bracket({
             <SvgTeamSlot
               x={colX[1]}
               y={250}
-              team={getTeamBySeed(7)}
+              team={seed7}
               gameId={r2g1?.id}
-              isSelected={winnerR2G1?.rank === 7 || winnerR2G1?.seed === 7}
+              isSelected={winnerR2G1?.rank === 7}
             />
             {renderConnector(colX[1], 130, 250, colX[2])}
 
+            {/* Game 2-2: Winner R1G2 vs #6 */}
             <SvgTeamSlot
               x={colX[1]}
               y={410}
@@ -526,28 +549,30 @@ export default function Bracket({
             <SvgTeamSlot
               x={colX[1]}
               y={530}
-              team={getTeamBySeed(6)}
+              team={seed6}
               gameId={r2g2?.id}
-              isSelected={winnerR2G2?.rank === 6 || winnerR2G2?.seed === 6}
+              isSelected={winnerR2G2?.rank === 6}
             />
             {renderConnector(colX[1], 410, 530, colX[2])}
 
+            {/* Game 2-3: #8 vs #9 */}
             <SvgTeamSlot
               x={colX[1]}
               y={660}
-              team={getTeamBySeed(8)}
+              team={seed8}
               gameId={r2g3?.id}
-              isSelected={winnerR2G3?.rank === 8 || winnerR2G3?.seed === 8}
+              isSelected={winnerR2G3?.rank === 8}
             />
             <SvgTeamSlot
               x={colX[1]}
               y={780}
-              team={getTeamBySeed(9)}
+              team={seed9}
               gameId={r2g3?.id}
-              isSelected={winnerR2G3?.rank === 9 || winnerR2G3?.seed === 9}
+              isSelected={winnerR2G3?.rank === 9}
             />
             {renderConnector(colX[1], 660, 780, colX[2])}
 
+            {/* Game 2-4: Winner R1G3 vs #5 */}
             <SvgTeamSlot
               x={colX[1]}
               y={920}
@@ -558,19 +583,20 @@ export default function Bracket({
             <SvgTeamSlot
               x={colX[1]}
               y={1040}
-              team={getTeamBySeed(5)}
+              team={seed5}
               gameId={r2g4?.id}
-              isSelected={winnerR2G4?.rank === 5 || winnerR2G4?.seed === 5}
+              isSelected={winnerR2G4?.rank === 5}
             />
             {renderConnector(colX[1], 920, 1040, colX[2])}
 
             {/* ================= COLUMN 3: QUARTERFINALS ================= */}
+            {/* Game 3-1: #2 vs Winner R2G1 */}
             <SvgTeamSlot
               x={colX[2]}
               y={60}
-              team={getTeamBySeed(2)}
+              team={seed2}
               gameId={r3g1?.id}
-              isSelected={winnerR3G1?.rank === 2 || winnerR3G1?.seed === 2}
+              isSelected={winnerR3G1?.rank === 2}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -581,12 +607,13 @@ export default function Bracket({
             />
             {renderConnector(colX[2], 60, 190, colX[3])}
 
+            {/* Game 3-2: #3 vs Winner R2G2 */}
             <SvgTeamSlot
               x={colX[2]}
               y={340}
-              team={getTeamBySeed(3)}
+              team={seed3}
               gameId={r3g2?.id}
-              isSelected={winnerR3G2?.rank === 3 || winnerR3G2?.seed === 3}
+              isSelected={winnerR3G2?.rank === 3}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -597,12 +624,13 @@ export default function Bracket({
             />
             {renderConnector(colX[2], 340, 470, colX[3])}
 
+            {/* Game 3-3: #1 vs Winner R2G3 */}
             <SvgTeamSlot
               x={colX[2]}
               y={590}
-              team={getTeamBySeed(1)}
+              team={seed1}
               gameId={r3g3?.id}
-              isSelected={winnerR3G3?.rank === 1 || winnerR3G3?.seed === 1}
+              isSelected={winnerR3G3?.rank === 1}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -613,12 +641,13 @@ export default function Bracket({
             />
             {renderConnector(colX[2], 590, 720, colX[3])}
 
+            {/* Game 3-4: #4 vs Winner R2G4 */}
             <SvgTeamSlot
               x={colX[2]}
               y={850}
-              team={getTeamBySeed(4)}
+              team={seed4}
               gameId={r3g4?.id}
-              isSelected={winnerR3G4?.rank === 4 || winnerR3G4?.seed === 4}
+              isSelected={winnerR3G4?.rank === 4}
             />
             <SvgTeamSlot
               x={colX[2]}
@@ -630,6 +659,7 @@ export default function Bracket({
             {renderConnector(colX[2], 850, 980, colX[3])}
 
             {/* ================= COLUMN 4: SEMIFINALS ================= */}
+            {/* Game 4-1: Winner QF1 vs Winner QF2 */}
             <SvgTeamSlot
               x={colX[3]}
               y={125}
@@ -646,6 +676,7 @@ export default function Bracket({
             />
             {renderConnector(colX[3], 125, 405, colX[4])}
 
+            {/* Game 4-2: Winner QF3 vs Winner QF4 */}
             <SvgTeamSlot
               x={colX[3]}
               y={655}
@@ -663,6 +694,7 @@ export default function Bracket({
             {renderConnector(colX[3], 655, 915, colX[4])}
 
             {/* ================= COLUMN 5: CHAMPIONSHIP ================= */}
+            {/* Game 5-1: Winner SF1 vs Winner SF2 */}
             <SvgTeamSlot
               x={colX[4]}
               y={265}
@@ -697,7 +729,7 @@ export default function Bracket({
               <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
                 {champion ? (
                   <span className="truncate">
-                    <span className="font-extrabold mr-1">#{champion.rank || champion.seed}</span>
+                    <span className="font-extrabold mr-1">#{champion.rank}</span>
                     <span>{champion.name}</span>
                   </span>
                 ) : (
