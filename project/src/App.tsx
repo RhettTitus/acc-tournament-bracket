@@ -290,7 +290,7 @@ export default function App() {
         </div>
       </nav>
 
-      {/* MAIN CONTENT AREA: STACKED BRACKETS */}
+      {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
         {activeTab === 'bracket' && (
           <div className="space-y-12">
@@ -315,7 +315,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Bracket #1 and Bracket #2 */}
+            {/* Render Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -324,10 +324,11 @@ export default function App() {
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
+                primaryUserName={userEntries[0]} // Passes Bracket 1 to Bracket 2
               />
             ))}
 
-            {/* Add 2nd Bracket option */}
+            {/* Option to add 2nd bracket if only 1 exists */}
             {userEntries.length === 1 && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
