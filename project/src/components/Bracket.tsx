@@ -38,6 +38,8 @@ export default function Bracket({
     setLoading(true);
     try {
       const cleanName = userName.trim();
+      const baseName = cleanName.replace(/\s+(1|2)$/, '').trim();
+      const searchNames = Array.from(new Set([cleanName, primaryUserName, `${baseName} 1`, baseName, `${baseName} 2`])).filter(Boolean) as string[];
 
       const [gamesRes, teamsRes, userRes] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
@@ -51,29 +53,34 @@ export default function Bracket({
       setGames(gamesRes.data || []);
       setTeams(teamsRes.data || []);
 
-      // 1. Fetch picks for this exact bracket (e.g. "Woody 2")
+      // 1. Fetch picks for this exact bracket entry (e.g. "Woody 2")
       let { data: picksData } = await supabase
         .from('picks')
         .select('*')
         .eq('user_name', cleanName);
 
-      // 2. If Bracket #2 has no picks yet, copy Bracket #1's picks as starting format
-      if ((!picksData || picksData.length === 0) && entryNumber === 2 && primaryUserName) {
-        const { data: b1Picks } = await supabase
-          .from('picks')
-          .select('*')
-          .eq('user_name', primaryUserName.trim());
+      // 2. If this bracket has NO picks, automatically inherit Bracket 1's picks so it's formatted like Bracket 1 (NO TBDs!)
+      if (!picksData || picksData.length === 0) {
+        for (const altName of searchNames) {
+          if (altName !== cleanName) {
+            const { data: altPicks } = await supabase
+              .from('picks')
+              .select('*')
+              .eq('user_name', altName);
 
-        if (b1Picks && b1Picks.length > 0) {
-          picksData = b1Picks;
+            if (altPicks && altPicks.length > 0) {
+              picksData = altPicks;
 
-          const clonedRecords = b1Picks.map((p) => ({
-            user_name: cleanName,
-            game_id: p.game_id,
-            picked_team_id: p.picked_team_id,
-          }));
-          
-          supabase.from('picks').insert(clonedRecords).then(() => {}).catch(() => {});
+              // Save a copy under this bracket name in the background
+              const cloned = altPicks.map((p) => ({
+                user_name: cleanName,
+                game_id: p.game_id,
+                picked_team_id: p.picked_team_id,
+              }));
+              supabase.from('picks').insert(cloned).then(() => {}).catch(() => {});
+              break;
+            }
+          }
         }
       }
 
@@ -83,17 +90,23 @@ export default function Bracket({
       });
       setPicks(picksMap);
 
-      // Tiebreaker handling
+      // 3. Tiebreaker Handling
       let finalTb = userRes.data?.tiebreaker_score ?? '';
-      if (finalTb === '' && entryNumber === 2 && primaryUserName) {
-        const { data: b1User } = await supabase
-          .from('users')
-          .select('tiebreaker_score')
-          .eq('display_name', primaryUserName.trim())
-          .maybeSingle();
+      if (finalTb === '') {
+        for (const altName of searchNames) {
+          if (altName !== cleanName) {
+            const { data: altUser } = await supabase
+              .from('users')
+              .select('tiebreaker_score')
+              .eq('display_name', altName)
+              .not('tiebreaker_score', 'is', null)
+              .maybeSingle();
 
-        if (b1User?.tiebreaker_score) {
-          finalTb = b1User.tiebreaker_score;
+            if (altUser?.tiebreaker_score) {
+              finalTb = altUser.tiebreaker_score;
+              break;
+            }
+          }
         }
       }
 
@@ -128,7 +141,6 @@ export default function Bracket({
   const handleTeamSelection = async (gameId: string | undefined, teamId: string | undefined) => {
     if (!gameId || !teamId) return;
 
-    // Check lock status (Admins bypass lock for testing)
     if (isLocked && !isAdmin) {
       setSubmitMessage({ type: 'error', text: 'Tournament deadline has passed. Brackets are locked.' });
       return;
@@ -227,13 +239,12 @@ export default function Bracket({
   };
 
   const handleUnsubmitBracket = async () => {
-    // Admins can always unlock; users can unlock before deadline
     if (isLocked && !isAdmin) {
       setSubmitMessage({ type: 'error', text: 'Tournament deadline has passed. Brackets cannot be modified.' });
       return;
     }
 
-    // Immediately unlock in state so user can make changes right away
+    // Immediately unlock in state so clicking any team works right away
     setBracketSubmitted(false);
     setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} unlocked! You can now click any team to change your picks.` });
 
@@ -313,7 +324,7 @@ export default function Bracket({
     gameId?: string;
     isSelected?: boolean;
   }) => {
-    const isClickDisabled = (isLocked && !isAdmin) || bracketSubmitted || !gameId;
+    const isClickDisabled = (isLocked && !isAdmin) || !gameId;
 
     return (
       <g>
@@ -324,7 +335,7 @@ export default function Bracket({
             <button
               type="button"
               onClick={() => gameId && handleTeamSelection(gameId, team.id)}
-              className={`w-full h-full flex items-center justify-between px-1 text-[13px] font-black uppercase transition-colors tracking-tight select-none ${
+              className={`w-full h-full flex items-center justify-between px-1 text-[13px] font-black uppercase transition-colors tracking-tight select-none cursor-pointer ${
                 isSelected
                   ? 'bg-blue-100/80 text-[#002f9e]'
                   : 'text-[#0038b8] hover:bg-blue-50/70'
@@ -429,7 +440,7 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG */}
+      {/* 2. Tournament Tree SVG (Picks populated without TBD) */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6">
         <div className="w-full min-w-[800px]">
           <svg
