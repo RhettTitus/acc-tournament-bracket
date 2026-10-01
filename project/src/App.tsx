@@ -120,31 +120,55 @@ export default function App() {
     await loadUserEntriesFromDb(cleanBase);
   };
 
+  // Generic second bracket creator for ANY player
   const handleAddSecondBracket = async () => {
     if (!baseUserName || isLocked) return;
 
-    const entry2 = `${baseUserName} 2`;
-    let entry1 = userEntries[0] || baseUserName;
+    try {
+      const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
+      let entry1 = `${cleanBase} 1`;
+      const entry2 = `${cleanBase} 2`;
 
-    if (entry1 === baseUserName) {
-      entry1 = `${baseUserName} 1`;
-      await supabase.from('users').update({ display_name: entry1 }).eq('display_name', baseUserName);
-      await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', baseUserName);
-      await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', baseUserName);
+      // Check if existing bracket is named "Dave" or "Dave 1"
+      const { data: existingBase } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', cleanBase)
+        .maybeSingle();
+
+      if (existingBase) {
+        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanBase);
+        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanBase);
+        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanBase);
+      }
+
+      // Check if entry2 already exists before inserting
+      const { data: existingEntry2 } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', entry2)
+        .maybeSingle();
+
+      if (!existingEntry2) {
+        await supabase.from('users').insert({
+          display_name: entry2,
+          is_admin: false,
+          bracket_submitted: false,
+        });
+        await supabase.from('payments').insert({
+          user_name: entry2,
+          amount: 5.0,
+          paid: false,
+        });
+      }
+
+      // Update state directly
+      const updatedEntries = [entry1, entry2];
+      setUserEntries(updatedEntries);
+      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updatedEntries));
+    } catch (err) {
+      console.error('Error adding second bracket:', err);
     }
-
-    await supabase.from('users').insert({
-      display_name: entry2,
-      is_admin: false,
-      bracket_submitted: false,
-    });
-    await supabase.from('payments').insert({
-      user_name: entry2,
-      amount: 5.0,
-      paid: false,
-    });
-
-    await loadUserEntriesFromDb(baseUserName);
   };
 
   const handleLogout = () => {
@@ -194,6 +218,7 @@ export default function App() {
                 </span>
               </div>
 
+              {/* Dynamic Welcome Greeting */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
@@ -325,7 +350,7 @@ export default function App() {
               />
             ))}
 
-            {/* Option to create 2nd bracket if only 1 exists */}
+            {/* Add 2nd Bracket Button for any player */}
             {userEntries.length === 1 && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
