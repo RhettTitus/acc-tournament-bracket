@@ -31,24 +31,41 @@ export default function App() {
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
-    const { data: userRecords } = await supabase
-      .from('users')
-      .select('display_name')
-      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
+    try {
+      const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
+      const { data: userRecords } = await supabase
+        .from('users')
+        .select('display_name')
+        .in('display_name', possibleNames);
 
-    const names = (userRecords || []).map((u) => u.display_name);
-    const uniqueNames = Array.from(new Set(names));
+      let names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
 
-    uniqueNames.sort((a, b) => {
-      if (a === cleanBase || a.endsWith('1')) return -1;
-      if (b === cleanBase || b.endsWith('1')) return 1;
-      return a.localeCompare(b);
-    });
+      // SELF-HEALING: If only 1 bracket exists and it got stuck as "Name 2" or "Name 1", rename it cleanly to "Name"
+      if (names.length === 1 && names[0] !== cleanBase) {
+        const oldName = names[0];
+        await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', oldName);
+        await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', oldName);
+        await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', oldName);
+        names = [cleanBase];
+      }
 
-    const finalEntries = uniqueNames.length > 0 ? uniqueNames : [cleanBase];
-    setUserEntries(finalEntries);
-    localStorage.setItem('acc_bracket_base_user', cleanBase);
-    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+      // If user has 2 brackets, ensure "[Name] 1" is Bracket #1 and "[Name] 2" is Bracket #2
+      if (names.length >= 2) {
+        names.sort((a, b) => {
+          if (a === `${cleanBase} 1` || a === cleanBase) return -1;
+          if (b === `${cleanBase} 1` || b === cleanBase) return 1;
+          return a.localeCompare(b);
+        });
+      }
+
+      const finalEntries = names.length > 0 ? names : [cleanBase];
+      setUserEntries(finalEntries);
+      localStorage.setItem('acc_bracket_base_user', cleanBase);
+      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+    } catch (err) {
+      console.error('Error loading user entries:', err);
+      setUserEntries([cleanBase]);
+    }
   };
 
   useEffect(() => {
@@ -120,29 +137,24 @@ export default function App() {
     await loadUserEntriesFromDb(cleanBase);
   };
 
-  // Generic second bracket creator for ANY player
+  // Correctly adds 2nd bracket: Keeps Bracket 1's picks and assigns Bracket 2 as the new entry
   const handleAddSecondBracket = async () => {
     if (!baseUserName || isLocked) return;
 
     try {
       const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
-      let entry1 = `${cleanBase} 1`;
+      const entry1 = `${cleanBase} 1`;
       const entry2 = `${cleanBase} 2`;
 
-      // Check if existing bracket is named "Dave" or "Dave 1"
-      const { data: existingBase } = await supabase
-        .from('users')
-        .select('id')
-        .eq('display_name', cleanBase)
-        .maybeSingle();
-
-      if (existingBase) {
-        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanBase);
-        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanBase);
-        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanBase);
+      // 1. Rename existing "Scott" or "Scott 2" to "Scott 1" so original picks stay in Bracket #1
+      const currentName = userEntries[0] || cleanBase;
+      if (currentName !== entry1) {
+        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', currentName);
+        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', currentName);
+        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', currentName);
       }
 
-      // Check if entry2 already exists before inserting
+      // 2. Ensure entry2 ("Scott 2") is created
       const { data: existingEntry2 } = await supabase
         .from('users')
         .select('id')
@@ -162,7 +174,7 @@ export default function App() {
         });
       }
 
-      // Update state directly
+      // 3. Set entries in order: Bracket #1 is entry1, Bracket #2 is entry2
       const updatedEntries = [entry1, entry2];
       setUserEntries(updatedEntries);
       localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updatedEntries));
@@ -185,6 +197,7 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
+  const hasMultipleEntries = userEntries.length >= 2;
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
@@ -218,7 +231,7 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Dynamic Welcome Greeting */}
+              {/* Always displays clean player name without numbers */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
@@ -318,7 +331,7 @@ export default function App() {
           <div className="space-y-12">
             
             {/* Quick jump navigation */}
-            {userEntries.length > 1 && (
+            {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
@@ -337,7 +350,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Render Bracket #1 and Bracket #2 */}
+            {/* Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -347,11 +360,12 @@ export default function App() {
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
+                primaryUserName={userEntries[0]}
               />
             ))}
 
-            {/* Add 2nd Bracket Button for any player */}
-            {userEntries.length === 1 && !isLocked && (
+            {/* Add 2nd Bracket option */}
+            {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
