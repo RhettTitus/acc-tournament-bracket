@@ -3,11 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
+import OverlapBracket from './components/OverlapBracket';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Layers } from 'lucide-react';
 
 export default function App() {
   const [baseUserName, setBaseUserName] = useState<string | null>(null);
@@ -31,17 +32,21 @@ export default function App() {
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
+    const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
     const { data: userRecords } = await supabase
       .from('users')
       .select('display_name')
-      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
+      .in('display_name', possibleNames);
 
     const names = (userRecords || []).map((u) => u.display_name);
     const uniqueNames = Array.from(new Set(names));
 
+    // Sort so #1 comes first, #2 comes second
     uniqueNames.sort((a, b) => {
-      if (a === cleanBase || a.endsWith('1')) return -1;
-      if (b === cleanBase || b.endsWith('1')) return 1;
+      if (a.endsWith('1')) return -1;
+      if (b.endsWith('1')) return 1;
+      if (a.endsWith('2')) return 1;
+      if (b.endsWith('2')) return -1;
       return a.localeCompare(b);
     });
 
@@ -161,16 +166,17 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
+  const hasMultipleEntries = userEntries.length >= 2 && userEntries[0] !== userEntries[1];
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
       
-      {/* HEADER */}
+      {/* MAIN HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* Logo */}
+            {/* 1. Left Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
               <img
                 src={accLogo}
@@ -179,7 +185,7 @@ export default function App() {
               />
             </div>
 
-            {/* Title & Welcome */}
+            {/* 2. Centered Typography */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -194,13 +200,14 @@ export default function App() {
                 </span>
               </div>
 
+              {/* Clean Welcome Banner (Always pure name e.g. "Welcome, Woody!") */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
               </div>
             </div>
 
-            {/* Switch User Button */}
+            {/* 3. Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
@@ -289,16 +296,18 @@ export default function App() {
 
       {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
+        
+        {/* STACKED BRACKETS + OVERLAP BRACKET AT BOTTOM */}
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation */}
-            {userEntries.length > 1 && (
+            {/* Quick jump navigation for 2 entries */}
+            {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
                 </span>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
                     <a
                       key={entry}
@@ -308,6 +317,12 @@ export default function App() {
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
+                  <a
+                    href="#bracket-comparison"
+                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
+                  >
+                    <Layers className="w-3 h-3" /> Jump to Overlap Bracket
+                  </a>
                 </div>
               </div>
             )}
@@ -317,7 +332,6 @@ export default function App() {
               <Bracket
                 key={entryName}
                 isLocked={isLocked}
-                isAdmin={isAdmin}
                 userName={entryName}
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
@@ -325,8 +339,17 @@ export default function App() {
               />
             ))}
 
-            {/* Option to create 2nd bracket if only 1 exists */}
-            {userEntries.length === 1 && !isLocked && (
+            {/* 3RD BRACKET: OVERLAP BRACKET (Only rendered when user has 2 distinct brackets) */}
+            {hasMultipleEntries && (
+              <OverlapBracket
+                entry1={userEntries[0]}
+                entry2={userEntries[1]}
+                bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
+              />
+            )}
+
+            {/* Option to create 2nd bracket if only 1 entry exists */}
+            {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
@@ -334,7 +357,7 @@ export default function App() {
                   onClick={handleAddSecondBracket}
                   className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all shadow-lg inline-flex items-center gap-2"
                 >
-                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket
+                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket ({baseUserName} 2)
                 </button>
               </div>
             )}
