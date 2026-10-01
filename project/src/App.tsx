@@ -20,42 +20,26 @@ export default function App() {
   const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
-    const rawSaved = localStorage.getItem('acc_bracket_base_user') || localStorage.getItem('acc_bracket_user');
+    const savedBase = localStorage.getItem('acc_bracket_base_user');
+    const savedEntriesStr = localStorage.getItem('acc_bracket_user_entries');
 
-    if (rawSaved) {
-      const cleanBase = rawSaved.replace(/\s+(1|2)$/, '').trim();
+    if (savedBase) {
+      const cleanBase = savedBase.replace(/\s+(1|2)$/, '').trim();
       setBaseUserName(cleanBase);
       setIsReturningUser(true);
       checkAdminStatus(cleanBase);
-      loadUserEntriesFromDb(cleanBase);
+
+      if (savedEntriesStr) {
+        try {
+          setUserEntries(JSON.parse(savedEntriesStr));
+        } catch {
+          setUserEntries([cleanBase]);
+        }
+      } else {
+        setUserEntries([cleanBase]);
+      }
     }
   }, []);
-
-  const loadUserEntriesFromDb = async (cleanBase: string) => {
-    try {
-      const { data: userRecords } = await supabase
-        .from('users')
-        .select('display_name')
-        .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
-
-      const names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
-
-      // Sort so Bracket 1 is first, Bracket 2 is second
-      names.sort((a, b) => {
-        if (a === cleanBase || a.endsWith('1')) return -1;
-        if (b === cleanBase || b.endsWith('1')) return 1;
-        return a.localeCompare(b);
-      });
-
-      const finalEntries = names.length > 0 ? names : [cleanBase];
-      setUserEntries(finalEntries);
-      localStorage.setItem('acc_bracket_base_user', cleanBase);
-      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
-    } catch (err) {
-      console.error('Error loading user entries:', err);
-      setUserEntries([cleanBase]);
-    }
-  };
 
   useEffect(() => {
     loadSettings();
@@ -122,47 +106,49 @@ export default function App() {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
     setIsReturningUser(!isNew);
+
+    const { data: userRecords } = await supabase
+      .from('users')
+      .select('display_name')
+      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
+
+    const entries = (userRecords || []).map((u) => u.display_name);
+    const finalEntries = entries.length > 0 ? entries : [selectedName];
+    finalEntries.sort();
+
+    setUserEntries(finalEntries);
+    localStorage.setItem('acc_bracket_base_user', cleanBase);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
     checkAdminStatus(cleanBase);
-    await loadUserEntriesFromDb(cleanBase);
   };
 
-  // Safe and instant second bracket creation for any player
   const handleAddSecondBracket = async () => {
-    if (!baseUserName) return;
-    if (isLocked && !isAdmin) return;
+    if (!baseUserName || isLocked) return;
 
-    try {
-      const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
-      const entry1 = userEntries[0] || cleanBase;
-      const entry2 = `${cleanBase} 2`;
+    const entry2 = `${baseUserName} 2`;
+    let entry1 = userEntries[0];
 
-      // Check if entry2 already exists before inserting
-      const { data: existing2 } = await supabase
-        .from('users')
-        .select('id')
-        .eq('display_name', entry2)
-        .maybeSingle();
-
-      if (!existing2) {
-        await supabase.from('users').insert({
-          display_name: entry2,
-          is_admin: false,
-          bracket_submitted: false,
-        });
-        await supabase.from('payments').insert({
-          user_name: entry2,
-          amount: 5.0,
-          paid: false,
-        });
-      }
-
-      // Immediately update state so Bracket #2 appears instantly
-      const updated = Array.from(new Set([entry1, entry2]));
-      setUserEntries(updated);
-      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updated));
-    } catch (err) {
-      console.error('Error adding second bracket:', err);
+    if (entry1 === baseUserName) {
+      entry1 = `${baseUserName} 1`;
+      await supabase.from('users').update({ display_name: entry1 }).eq('display_name', baseUserName);
+      await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', baseUserName);
+      await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', baseUserName);
     }
+
+    await supabase.from('users').insert({
+      display_name: entry2,
+      is_admin: false,
+      bracket_submitted: false,
+    });
+    await supabase.from('payments').insert({
+      user_name: entry2,
+      amount: 5.0,
+      paid: false,
+    });
+
+    const updated = [entry1, entry2];
+    setUserEntries(updated);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updated));
   };
 
   const handleLogout = () => {
@@ -170,7 +156,6 @@ export default function App() {
     setUserEntries([]);
     setIsAdmin(false);
     localStorage.removeItem('acc_bracket_base_user');
-    localStorage.removeItem('acc_bracket_user');
     localStorage.removeItem('acc_bracket_user_entries');
   };
 
@@ -179,17 +164,16 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
-  const hasMultipleEntries = userEntries.length >= 2;
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
       
-      {/* HEADER */}
+      {/* MAIN HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* Logo */}
+            {/* 1. Left Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
               <img
                 src={accLogo}
@@ -198,7 +182,7 @@ export default function App() {
               />
             </div>
 
-            {/* Title & Welcome */}
+            {/* 2. Centered Typography */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -213,13 +197,14 @@ export default function App() {
                 </span>
               </div>
 
+              {/* Welcome Banner */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
               </div>
             </div>
 
-            {/* Switch User Button */}
+            {/* 3. Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
@@ -308,11 +293,13 @@ export default function App() {
 
       {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
+        
+        {/* STACKED BRACKETS + OVERLAP BRACKET AT BOTTOM */}
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation */}
-            {hasMultipleEntries && (
+            {/* Quick jump navigation for 2 entries */}
+            {userEntries.length > 1 && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
@@ -328,7 +315,7 @@ export default function App() {
                     </a>
                   ))}
                   <a
-                    href="#overlap-bracket"
+                    href="#bracket-comparison"
                     className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
                   >
                     <Layers className="w-3 h-3" /> Jump to Overlap Bracket
@@ -342,7 +329,6 @@ export default function App() {
               <Bracket
                 key={entryName}
                 isLocked={isLocked}
-                isAdmin={isAdmin}
                 userName={entryName}
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
@@ -350,8 +336,8 @@ export default function App() {
               />
             ))}
 
-            {/* 3RD BRACKET: OVERLAP BRACKET AT BOTTOM */}
-            {hasMultipleEntries && (
+            {/* 3RD BRACKET: OVERLAP COMPARISON BRACKET (When user has 2 entries) */}
+            {userEntries.length > 1 && (
               <OverlapBracket
                 entry1={userEntries[0]}
                 entry2={userEntries[1]}
@@ -359,8 +345,8 @@ export default function App() {
               />
             )}
 
-            {/* Add 2nd Bracket button if only 1 entry currently exists */}
-            {!hasMultipleEntries && (
+            {/* Option to create 2nd bracket if only 1 entry exists */}
+            {userEntries.length === 1 && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
