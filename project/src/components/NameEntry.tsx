@@ -25,6 +25,12 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     // 1. Admin Login Mode
     if (isAdminMode) {
       if (name.trim() === 'Scott' && password === 'acc') {
+        // Ensure Admin user exists in database upon login
+        const { data: exist } = await supabase.from('users').select('id').eq('display_name', 'Scott').maybeSingle();
+        if (!exist) {
+          await supabase.from('users').insert({ display_name: 'Scott', is_admin: true, bracket_submitted: false });
+          await supabase.from('payments').insert({ user_name: 'Scott', amount: 5.0, paid: false });
+        }
         onNameSubmit('Scott', false);
       } else {
         setError('Invalid admin credentials');
@@ -39,7 +45,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     setLoading(true);
 
     try {
-      // Check database for existing entries matching "Name" or "Name 2"
       const { data: users, error: fetchError } = await supabase
         .from('users')
         .select('display_name')
@@ -71,7 +76,6 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
     setLoading(true);
     setError('');
 
-    // Use "Name" and "Name 2"
     const entriesToCreate = count === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
 
     try {
@@ -108,16 +112,19 @@ export default function NameEntry({ onNameSubmit }: NameEntryProps) {
       const entry2 = `${cleanName} 2`;
       const isAdminUser = cleanName.toLowerCase() === 'scott';
 
-      await supabase.from('users').insert({
-        display_name: entry2,
-        is_admin: isAdminUser,
-        bracket_submitted: false,
-      });
-      await supabase.from('payments').insert({
-        user_name: entry2,
-        amount: 5.0,
-        paid: false,
-      });
+      const { data: exist2 } = await supabase.from('users').select('id').eq('display_name', entry2).maybeSingle();
+      if (!exist2) {
+        await supabase.from('users').insert({
+          display_name: entry2,
+          is_admin: isAdminUser,
+          bracket_submitted: false,
+        });
+        await supabase.from('payments').insert({
+          user_name: entry2,
+          amount: 5.0,
+          paid: false,
+        });
+      }
 
       onNameSubmit(entry2, false);
     } catch (err) {
