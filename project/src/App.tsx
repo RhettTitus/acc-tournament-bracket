@@ -20,26 +20,41 @@ export default function App() {
   const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
-    const savedBase = localStorage.getItem('acc_bracket_base_user');
-    const savedEntriesStr = localStorage.getItem('acc_bracket_user_entries');
+    const rawSaved = localStorage.getItem('acc_bracket_base_user') || localStorage.getItem('acc_bracket_user');
 
-    if (savedBase) {
-      const cleanBase = savedBase.replace(/\s+(1|2)$/, '').trim();
+    if (rawSaved) {
+      const cleanBase = rawSaved.replace(/\s+(1|2)$/, '').trim();
       setBaseUserName(cleanBase);
       setIsReturningUser(true);
       checkAdminStatus(cleanBase);
-
-      if (savedEntriesStr) {
-        try {
-          setUserEntries(JSON.parse(savedEntriesStr));
-        } catch {
-          setUserEntries([cleanBase]);
-        }
-      } else {
-        setUserEntries([cleanBase]);
-      }
+      loadUserEntriesFromDb(cleanBase);
     }
   }, []);
+
+  const loadUserEntriesFromDb = async (cleanBase: string) => {
+    const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
+    const { data: userRecords } = await supabase
+      .from('users')
+      .select('display_name')
+      .in('display_name', possibleNames);
+
+    const names = (userRecords || []).map((u) => u.display_name);
+    const uniqueNames = Array.from(new Set(names));
+
+    // Sort so #1 comes first, #2 comes second
+    uniqueNames.sort((a, b) => {
+      if (a.endsWith('1')) return -1;
+      if (b.endsWith('1')) return 1;
+      if (a.endsWith('2')) return 1;
+      if (b.endsWith('2')) return -1;
+      return a.localeCompare(b);
+    });
+
+    const finalEntries = uniqueNames.length > 0 ? uniqueNames : [cleanBase];
+    setUserEntries(finalEntries);
+    localStorage.setItem('acc_bracket_base_user', cleanBase);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+  };
 
   useEffect(() => {
     loadSettings();
@@ -106,27 +121,15 @@ export default function App() {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
     setIsReturningUser(!isNew);
-
-    const { data: userRecords } = await supabase
-      .from('users')
-      .select('display_name')
-      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
-
-    const entries = (userRecords || []).map((u) => u.display_name);
-    const finalEntries = entries.length > 0 ? entries : [selectedName];
-    finalEntries.sort();
-
-    setUserEntries(finalEntries);
-    localStorage.setItem('acc_bracket_base_user', cleanBase);
-    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
     checkAdminStatus(cleanBase);
+    await loadUserEntriesFromDb(cleanBase);
   };
 
   const handleAddSecondBracket = async () => {
     if (!baseUserName || isLocked) return;
 
     const entry2 = `${baseUserName} 2`;
-    let entry1 = userEntries[0];
+    let entry1 = userEntries[0] || baseUserName;
 
     if (entry1 === baseUserName) {
       entry1 = `${baseUserName} 1`;
@@ -146,9 +149,7 @@ export default function App() {
       paid: false,
     });
 
-    const updated = [entry1, entry2];
-    setUserEntries(updated);
-    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updated));
+    await loadUserEntriesFromDb(baseUserName);
   };
 
   const handleLogout = () => {
@@ -156,6 +157,7 @@ export default function App() {
     setUserEntries([]);
     setIsAdmin(false);
     localStorage.removeItem('acc_bracket_base_user');
+    localStorage.removeItem('acc_bracket_user');
     localStorage.removeItem('acc_bracket_user_entries');
   };
 
@@ -164,6 +166,7 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
+  const hasMultipleEntries = userEntries.length >= 2 && userEntries[0] !== userEntries[1];
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
@@ -197,7 +200,7 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Welcome Banner */}
+              {/* Clean Welcome Banner (Always pure name e.g. "Welcome, Woody!") */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
@@ -299,7 +302,7 @@ export default function App() {
           <div className="space-y-12">
             
             {/* Quick jump navigation for 2 entries */}
-            {userEntries.length > 1 && (
+            {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
@@ -336,8 +339,8 @@ export default function App() {
               />
             ))}
 
-            {/* 3RD BRACKET: OVERLAP COMPARISON BRACKET (When user has 2 entries) */}
-            {userEntries.length > 1 && (
+            {/* 3RD BRACKET: OVERLAP BRACKET (Only rendered when user has 2 distinct brackets) */}
+            {hasMultipleEntries && (
               <OverlapBracket
                 entry1={userEntries[0]}
                 entry2={userEntries[1]}
@@ -346,7 +349,7 @@ export default function App() {
             )}
 
             {/* Option to create 2nd bracket if only 1 entry exists */}
-            {userEntries.length === 1 && !isLocked && (
+            {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
@@ -354,7 +357,7 @@ export default function App() {
                   onClick={handleAddSecondBracket}
                   className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all shadow-lg inline-flex items-center gap-2"
                 >
-                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket
+                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket ({baseUserName} 2)
                 </button>
               </div>
             )}
