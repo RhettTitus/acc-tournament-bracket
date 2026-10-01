@@ -32,28 +32,41 @@ export default function App() {
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
-    const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
-    const { data: userRecords } = await supabase
-      .from('users')
-      .select('display_name')
-      .in('display_name', possibleNames);
+    try {
+      // 1. SELF-HEALING: If you got renamed to "Scott 1" earlier, fix it back to "Scott"
+      const { data: badName } = await supabase.from('users').select('id').eq('display_name', `${cleanBase} 1`).maybeSingle();
+      if (badName) {
+        const { data: baseExists } = await supabase.from('users').select('id').eq('display_name', cleanBase).maybeSingle();
+        if (!baseExists) {
+          await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', `${cleanBase} 1`);
+          await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
+          await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
+        }
+      }
 
-    const names = (userRecords || []).map((u) => u.display_name);
-    const uniqueNames = Array.from(new Set(names));
+      // 2. Fetch the clean entries ("Scott" and "Scott 2")
+      const { data: userRecords } = await supabase
+        .from('users')
+        .select('display_name')
+        .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 2`);
 
-    // Sort so #1 comes first, #2 comes second
-    uniqueNames.sort((a, b) => {
-      if (a.endsWith('1')) return -1;
-      if (b.endsWith('1')) return 1;
-      if (a.endsWith('2')) return 1;
-      if (b.endsWith('2')) return -1;
-      return a.localeCompare(b);
-    });
+      const names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
 
-    const finalEntries = uniqueNames.length > 0 ? uniqueNames : [cleanBase];
-    setUserEntries(finalEntries);
-    localStorage.setItem('acc_bracket_base_user', cleanBase);
-    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+      // Ensure Bracket 1 is always first
+      names.sort((a, b) => {
+        if (a === cleanBase) return -1;
+        if (b === cleanBase) return 1;
+        return a.localeCompare(b);
+      });
+
+      const finalEntries = names.length > 0 ? names : [cleanBase];
+      setUserEntries(finalEntries);
+      localStorage.setItem('acc_bracket_base_user', cleanBase);
+      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
+    } catch (err) {
+      console.error('Error loading user entries:', err);
+      setUserEntries([cleanBase]);
+    }
   };
 
   useEffect(() => {
@@ -125,31 +138,40 @@ export default function App() {
     await loadUserEntriesFromDb(cleanBase);
   };
 
+  // CLEAN ADD 2ND BRACKET: Creates "Scott 2" and leaves "Scott" untouched!
   const handleAddSecondBracket = async () => {
-    if (!baseUserName || isLocked) return;
+    if (!baseUserName) return;
+    if (isLocked && !isAdmin) return;
 
-    const entry2 = `${baseUserName} 2`;
-    let entry1 = userEntries[0] || baseUserName;
+    try {
+      const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
+      const entry2 = `${cleanBase} 2`;
 
-    if (entry1 === baseUserName) {
-      entry1 = `${baseUserName} 1`;
-      await supabase.from('users').update({ display_name: entry1 }).eq('display_name', baseUserName);
-      await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', baseUserName);
-      await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', baseUserName);
+      // Check if entry2 already exists to prevent duplicate errors
+      const { data: existingEntry2 } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', entry2)
+        .maybeSingle();
+
+      if (!existingEntry2) {
+        await supabase.from('users').insert({
+          display_name: entry2,
+          is_admin: cleanBase.toLowerCase() === 'scott',
+          bracket_submitted: false,
+        });
+        await supabase.from('payments').insert({
+          user_name: entry2,
+          amount: 5.0,
+          paid: false,
+        });
+      }
+
+      // Reload to instantly show both brackets on the screen
+      await loadUserEntriesFromDb(cleanBase);
+    } catch (err) {
+      console.error('Error adding second bracket:', err);
     }
-
-    await supabase.from('users').insert({
-      display_name: entry2,
-      is_admin: false,
-      bracket_submitted: false,
-    });
-    await supabase.from('payments').insert({
-      user_name: entry2,
-      amount: 5.0,
-      paid: false,
-    });
-
-    await loadUserEntriesFromDb(baseUserName);
   };
 
   const handleLogout = () => {
@@ -166,17 +188,17 @@ export default function App() {
   }
 
   const currentYear = settings?.banner_year || new Date().getFullYear();
-  const hasMultipleEntries = userEntries.length >= 2 && userEntries[0] !== userEntries[1];
+  const hasMultipleEntries = userEntries.length >= 2;
 
   return (
     <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
       
-      {/* MAIN HEADER */}
+      {/* HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* 1. Left Logo */}
+            {/* Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
               <img
                 src={accLogo}
@@ -185,7 +207,7 @@ export default function App() {
               />
             </div>
 
-            {/* 2. Centered Typography */}
+            {/* Title & Welcome */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -200,14 +222,13 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Clean Welcome Banner (Always pure name e.g. "Welcome, Woody!") */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
               </div>
             </div>
 
-            {/* 3. Switch User Button */}
+            {/* Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
@@ -296,12 +317,10 @@ export default function App() {
 
       {/* MAIN CONTENT AREA */}
       <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
-        
-        {/* STACKED BRACKETS + OVERLAP BRACKET AT BOTTOM */}
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation for 2 entries */}
+            {/* Quick jump navigation */}
             {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
@@ -318,7 +337,7 @@ export default function App() {
                     </a>
                   ))}
                   <a
-                    href="#bracket-comparison"
+                    href="#overlap-bracket"
                     className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
                   >
                     <Layers className="w-3 h-3" /> Jump to Overlap Bracket
@@ -332,14 +351,16 @@ export default function App() {
               <Bracket
                 key={entryName}
                 isLocked={isLocked}
+                isAdmin={isAdmin}
                 userName={entryName}
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
+                primaryUserName={userEntries[0]} // Passes Bracket 1 to Bracket 2 so it can copy picks
               />
             ))}
 
-            {/* 3RD BRACKET: OVERLAP BRACKET (Only rendered when user has 2 distinct brackets) */}
+            {/* OVERLAP BRACKET */}
             {hasMultipleEntries && (
               <OverlapBracket
                 entry1={userEntries[0]}
@@ -348,7 +369,7 @@ export default function App() {
               />
             )}
 
-            {/* Option to create 2nd bracket if only 1 entry exists */}
+            {/* Add 2nd Bracket Button */}
             {!hasMultipleEntries && !isLocked && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
@@ -357,7 +378,7 @@ export default function App() {
                   onClick={handleAddSecondBracket}
                   className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all shadow-lg inline-flex items-center gap-2"
                 >
-                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket ({baseUserName} 2)
+                  <PlusCircle className="w-4 h-4" /> Add 2nd Bracket
                 </button>
               </div>
             )}
