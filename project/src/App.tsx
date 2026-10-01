@@ -33,26 +33,24 @@ export default function App() {
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
     try {
-      // 1. SELF-HEALING: If you got renamed to "Scott 1" earlier, fix it back to "Scott"
+      // 1. SELF-HEALING: If the DB incorrectly renamed Bracket 1 to "Name 1", change it back to "Name"
       const { data: badName } = await supabase.from('users').select('id').eq('display_name', `${cleanBase} 1`).maybeSingle();
       if (badName) {
-        const { data: baseExists } = await supabase.from('users').select('id').eq('display_name', cleanBase).maybeSingle();
-        if (!baseExists) {
-          await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', `${cleanBase} 1`);
-          await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
-          await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
-        }
+        await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', `${cleanBase} 1`);
+        await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
+        await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', `${cleanBase} 1`);
       }
 
-      // 2. Fetch the clean entries ("Scott" and "Scott 2")
+      // 2. Fetch the clean entries (e.g. "Scott" and "Scott 2")
+      const possibleNames = [cleanBase, `${cleanBase} 2`];
       const { data: userRecords } = await supabase
         .from('users')
         .select('display_name')
-        .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 2`);
+        .in('display_name', possibleNames);
 
       const names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
 
-      // Ensure Bracket 1 is always first
+      // Ensure Bracket 1 (cleanBase) is always first
       names.sort((a, b) => {
         if (a === cleanBase) return -1;
         if (b === cleanBase) return 1;
@@ -141,7 +139,7 @@ export default function App() {
   // CLEAN ADD 2ND BRACKET: Creates "Scott 2" and leaves "Scott" untouched!
   const handleAddSecondBracket = async () => {
     if (!baseUserName) return;
-    if (isLocked && !isAdmin) return;
+    if (isLocked && !isAdmin) return; // Admin can add bracket even if locked
 
     try {
       const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
@@ -195,10 +193,15 @@ export default function App() {
       
       {/* HEADER */}
       <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
+        <div className="absolute inset-0 opacity-10 pointer-events-none flex justify-around items-center overflow-hidden select-none">
+          <Trophy className="w-48 h-48 -rotate-12 text-white" />
+          <Trophy className="w-60 h-60 rotate-12 text-white hidden md:block" />
+          <Trophy className="w-48 h-48 -rotate-6 text-white" />
+        </div>
+
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-            {/* Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
               <img
                 src={accLogo}
@@ -207,7 +210,6 @@ export default function App() {
               />
             </div>
 
-            {/* Title & Welcome */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -228,7 +230,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
@@ -241,7 +242,6 @@ export default function App() {
 
           </div>
 
-          {/* Countdown Timer */}
           {settings && (
             <div className="mt-3.5 flex items-center justify-center gap-2.5 flex-wrap">
               <span className="text-xs sm:text-sm font-extrabold text-orange-300 tracking-wider uppercase drop-shadow-sm font-['Barlow_Condensed']">
@@ -320,7 +320,6 @@ export default function App() {
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation */}
             {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
@@ -346,7 +345,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Render Bracket #1 and Bracket #2 */}
+            {/* Brackets */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -356,7 +355,7 @@ export default function App() {
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
-                primaryUserName={userEntries[0]} // Passes Bracket 1 to Bracket 2 so it can copy picks
+                primaryUserName={userEntries[0]}
               />
             ))}
 
@@ -369,8 +368,8 @@ export default function App() {
               />
             )}
 
-            {/* Add 2nd Bracket Button */}
-            {!hasMultipleEntries && !isLocked && (
+            {/* Add 2nd Bracket Button: Visible to Admin even if locked */}
+            {!hasMultipleEntries && (!isLocked || isAdmin) && (
               <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
