@@ -19,6 +19,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
   const [loading, setLoading] = useState(false);
   const [allPlayers, setAllPlayers] = useState<string[]>([]);
 
+  // Load existing player list on mount
   useEffect(() => {
     const fetchPlayers = async () => {
       try {
@@ -32,7 +33,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           setAllPlayers(Array.from(baseNames).sort((a, b) => a.localeCompare(b)));
         }
       } catch (err) {
-        console.error('Error fetching players list:', err);
+        console.error('Error fetching player names:', err);
       }
     };
     fetchPlayers();
@@ -40,7 +41,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
   const filteredPlayers = allPlayers.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
 
-  // INITIAL SUBMIT: Check if user exists (with safe fallback if password column is missing in DB)
+  // 1. SAFE USER CHECK (Uses .in() instead of raw .or() to prevent PostgREST space errors)
   const handleInitialSubmit = async (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
     const cleanName = (typeof e === 'string' ? e : name).trim();
@@ -51,40 +52,31 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setError('');
 
     try {
-      let users: any[] | null = null;
+      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
 
-      // 1. Try querying with password column
-      try {
-        const { data, error: queryErr } = await supabase
-          .from('users')
-          .select('display_name, password')
-          .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 1,display_name.eq.${cleanName} 2`);
+      // Safe query that handles spaces and names properly
+      const { data: users, error: queryErr } = await supabase
+        .from('users')
+        .select('*')
+        .in('display_name', possibleNames);
 
-        if (queryErr) throw queryErr;
-        users = data;
-      } catch {
-        // 2. Safe Fallback: If 'password' column doesn't exist yet in Supabase, query without it
-        const { data: fallbackData } = await supabase
-          .from('users')
-          .select('display_name')
-          .or(`display_name.eq.${cleanName},display_name.eq.${cleanName} 1,display_name.eq.${cleanName} 2`);
-        users = fallbackData;
-      }
+      if (queryErr) throw queryErr;
 
       if (users && users.length > 0) {
-        // User exists
+        // User exists!
+        // If tournament is locked, allow instant view without password
         if (isLocked) {
           onNameSubmit(cleanName, false, false);
           return;
         }
 
-        // Check if password exists on record
-        const userWithPw = users.find((u) => u.password != null);
+        // Check if user has a password set on their record
+        const userWithPw = users.find((u) => u.password != null && u.password !== '');
         if (userWithPw && userWithPw.password) {
           setDbPassword(userWithPw.password);
           setStep('password');
         } else {
-          // No password required or column not added -> log in directly
+          // No password set yet -> log in directly
           onNameSubmit(cleanName, false, false);
         }
       } else {
@@ -93,29 +85,31 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       }
     } catch (err) {
       console.error('Error checking user:', err);
-      // Failsafe: let the user through if any network check fails
+      // Failsafe: let user through instead of locking them out
       onNameSubmit(cleanName, false, false);
     } finally {
       setLoading(false);
     }
   };
 
-  // RETURNING USER: Password Verification
+  // 2. RETURNING USER: Password Verification
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
+    // If admin reset password (dbPassword is null)
     if (dbPassword === null) {
-      // Save newly assigned password
       setLoading(true);
       try {
+        const possibleNames = [name.trim(), `${name.trim()} 1`, `${name.trim()} 2`];
         await supabase
           .from('users')
           .update({ password })
-          .or(`display_name.eq.${name},display_name.eq.${name} 1,display_name.eq.${name} 2`);
-        onNameSubmit(name, false, false);
+          .in('display_name', possibleNames);
+        
+        onNameSubmit(name.trim(), false, false);
       } catch {
-        onNameSubmit(name, false, false);
+        onNameSubmit(name.trim(), false, false);
       } finally {
         setLoading(false);
       }
@@ -123,13 +117,13 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
 
     if (password === dbPassword) {
-      onNameSubmit(name, false, false);
+      onNameSubmit(name.trim(), false, false);
     } else {
       setError('Incorrect password. Please try again.');
     }
   };
 
-  // NEW USER: Create 1 or 2 brackets
+  // 3. NEW USER: Create 1 or 2 brackets
   const handleCreateBrackets = async (count: 1 | 2) => {
     setLoading(true);
     setError('');
@@ -150,7 +144,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
         const { error: insErr } = await supabase.from('users').insert(payload);
         
-        // Fallback if password column is rejected by DB
+        // If password column is missing in DB, insert without it
         if (insErr) {
           await supabase.from('users').insert({
             display_name: entryName,
@@ -174,7 +168,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // ADMIN LOGIN: Scott / acc
+  // 4. ADMIN LOGIN: Scott / acc
   const handleAdminSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim().toLowerCase() === 'scott' && password === 'acc') {
@@ -212,7 +206,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </div>
         )}
 
-        {/* STEP 1: ENTER/SELECT NAME */}
+        {/* STEP 1: ENTER / SELECT NAME */}
         {step === 'initial' && (
           <div className="space-y-6">
             <form onSubmit={handleInitialSubmit} className="space-y-4">
@@ -283,7 +277,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold"
+                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900"
                   placeholder="Password"
                   autoFocus
                 />
@@ -323,7 +317,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold"
+                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900"
                   placeholder="Create a password"
                 />
               </div>
@@ -373,7 +367,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
                 placeholder="Scott"
                 autoFocus
               />
@@ -384,7 +378,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
                 placeholder="Password"
               />
             </div>
