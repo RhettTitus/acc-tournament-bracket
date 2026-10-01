@@ -27,19 +27,10 @@ const teamAbbreviations: Record<string, string> = {
 const pointValues = [1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 8, 8, 12];
 
 const roundNames = [
-  'R1',
-  'R1',
-  'R1',
-  'R2',
-  'R2',
-  'R2',
-  'R2',
-  'QF',
-  'QF',
-  'QF',
-  'QF',
-  'SF',
-  'SF',
+  'R1', 'R1', 'R1',
+  'R2', 'R2', 'R2', 'R2',
+  'QF', 'QF', 'QF', 'QF',
+  'SF', 'SF',
   'Final',
 ];
 
@@ -109,7 +100,7 @@ export default function Leaderboard() {
       const teams = (teamsRes.data || []) as LeaderboardTeam[];
       const teamById = new Map(teams.map((team) => [team.id, team]));
 
-      // Check if Championship game is concluded
+      // Check if Championship game is completely finished
       const championshipGame = games.find((g) => g.round === 5 && g.game_number === 1);
       const isComplete = !!championshipGame?.winner_id;
       setIsTournamentComplete(isComplete);
@@ -169,7 +160,6 @@ export default function Leaderboard() {
   const gamesCount = Math.min(playerScores[0]?.gameScores.length || pointValues.length, pointValues.length);
   const maxPoints = playerScores.length > 0 ? playerScores[0].totalPoints : 0;
   
-  // Players tied for highest points
   const topTiedPlayers = playerScores.filter((player) => player.totalPoints === maxPoints && maxPoints > 0);
 
   // The actual official championship score entered in Admin Settings
@@ -181,6 +171,7 @@ export default function Leaderboard() {
   if (topTiedPlayers.length === 1) {
     winningPlayers = topTiedPlayers;
   } else if (topTiedPlayers.length > 1) {
+    // Only use tiebreakers to determine winners if Tournament is DONE and Score is SET
     if (isTournamentComplete && hasAdminEnteredFinalScore) {
       const withTiebreakers = topTiedPlayers.filter((p) => p.tiebreaker != null);
       if (withTiebreakers.length > 0) {
@@ -199,9 +190,9 @@ export default function Leaderboard() {
   const winnerCount = winningPlayers.length;
   const prizePerWinner = winnerCount > 0 ? totalPot / winnerCount : 0;
 
-  // CRITICAL: Tiebreaker ONLY turns green when admin has entered the final score!
+  // CRITICAL FIX: Tiebreaker ONLY turns green when admin has entered final score AND Game 14 is finished
   const tiebreakerWinners = new Set<string>();
-  if (hasAdminEnteredFinalScore && playerScores.length > 0) {
+  if (isTournamentComplete && hasAdminEnteredFinalScore && playerScores.length > 0) {
     const playersWithTiebreaker = playerScores.filter((player) => player.tiebreaker != null);
     if (playersWithTiebreaker.length > 0) {
       const minDiff = Math.min(...playersWithTiebreaker.map((player) => Math.abs((player.tiebreaker as number) - (adminTiebreaker as number))));
@@ -304,8 +295,8 @@ export default function Leaderboard() {
                   ? winningNames.includes(player.userName)
                   : leaderNames.includes(player.userName);
                 
-                // ONLY true if admin has entered the score!
-                const isTiebreakerWinner = hasAdminEnteredFinalScore && tiebreakerWinners.has(player.userName);
+                // ONLY true if tournament is complete AND admin has entered score!
+                const isTiebreakerWinner = tiebreakerWinners.has(player.userName);
 
                 return (
                   <tr key={player.userName} className="bg-white hover:bg-gray-50 transition-colors">
@@ -342,7 +333,6 @@ export default function Leaderboard() {
                         </td>
                       );
                     })}
-                    {/* TB Cell: Only turns green when admin has entered the final score! */}
                     <td
                       className={`px-1.5 py-1 border border-gray-300 text-center font-bold ${
                         isTiebreakerWinner ? 'bg-green-400 text-gray-900' : 'text-gray-900'
