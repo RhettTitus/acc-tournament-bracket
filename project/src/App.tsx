@@ -3,11 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
+import OverlapBracket from './components/OverlapBracket';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Layers } from 'lucide-react';
 
 export default function App() {
   const [baseUserName, setBaseUserName] = useState<string | null>(null);
@@ -31,41 +32,24 @@ export default function App() {
   }, []);
 
   const loadUserEntriesFromDb = async (cleanBase: string) => {
-    try {
-      const possibleNames = [cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
-      const { data: userRecords } = await supabase
-        .from('users')
-        .select('display_name')
-        .in('display_name', possibleNames);
+    const { data: userRecords } = await supabase
+      .from('users')
+      .select('display_name')
+      .or(`display_name.eq.${cleanBase},display_name.eq.${cleanBase} 1,display_name.eq.${cleanBase} 2`);
 
-      let names = Array.from(new Set((userRecords || []).map((u) => u.display_name)));
+    const names = (userRecords || []).map((u) => u.display_name);
+    const uniqueNames = Array.from(new Set(names));
 
-      // SELF-HEALING: If only 1 bracket exists and it got stuck as "Name 2" or "Name 1", rename it cleanly to "Name"
-      if (names.length === 1 && names[0] !== cleanBase) {
-        const oldName = names[0];
-        await supabase.from('users').update({ display_name: cleanBase }).eq('display_name', oldName);
-        await supabase.from('picks').update({ user_name: cleanBase }).eq('user_name', oldName);
-        await supabase.from('payments').update({ user_name: cleanBase }).eq('user_name', oldName);
-        names = [cleanBase];
-      }
+    uniqueNames.sort((a, b) => {
+      if (a === cleanBase || a.endsWith('1')) return -1;
+      if (b === cleanBase || b.endsWith('1')) return 1;
+      return a.localeCompare(b);
+    });
 
-      // If user has 2 brackets, ensure "[Name] 1" is Bracket #1 and "[Name] 2" is Bracket #2
-      if (names.length >= 2) {
-        names.sort((a, b) => {
-          if (a === `${cleanBase} 1` || a === cleanBase) return -1;
-          if (b === `${cleanBase} 1` || b === cleanBase) return 1;
-          return a.localeCompare(b);
-        });
-      }
-
-      const finalEntries = names.length > 0 ? names : [cleanBase];
-      setUserEntries(finalEntries);
-      localStorage.setItem('acc_bracket_base_user', cleanBase);
-      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
-    } catch (err) {
-      console.error('Error loading user entries:', err);
-      setUserEntries([cleanBase]);
-    }
+    const finalEntries = uniqueNames.length > 0 ? uniqueNames : [cleanBase];
+    setUserEntries(finalEntries);
+    localStorage.setItem('acc_bracket_base_user', cleanBase);
+    localStorage.setItem('acc_bracket_user_entries', JSON.stringify(finalEntries));
   };
 
   useEffect(() => {
@@ -137,24 +121,26 @@ export default function App() {
     await loadUserEntriesFromDb(cleanBase);
   };
 
-  // Correctly adds 2nd bracket: Keeps Bracket 1's picks and assigns Bracket 2 as the new entry
   const handleAddSecondBracket = async () => {
     if (!baseUserName || isLocked) return;
 
     try {
       const cleanBase = baseUserName.replace(/\s+(1|2)$/, '').trim();
-      const entry1 = `${cleanBase} 1`;
+      let entry1 = `${cleanBase} 1`;
       const entry2 = `${cleanBase} 2`;
 
-      // 1. Rename existing "Scott" or "Scott 2" to "Scott 1" so original picks stay in Bracket #1
-      const currentName = userEntries[0] || cleanBase;
-      if (currentName !== entry1) {
-        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', currentName);
-        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', currentName);
-        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', currentName);
+      const { data: existingBase } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', cleanBase)
+        .maybeSingle();
+
+      if (existingBase) {
+        await supabase.from('users').update({ display_name: entry1 }).eq('display_name', cleanBase);
+        await supabase.from('picks').update({ user_name: entry1 }).eq('user_name', cleanBase);
+        await supabase.from('payments').update({ user_name: entry1 }).eq('user_name', cleanBase);
       }
 
-      // 2. Ensure entry2 ("Scott 2") is created
       const { data: existingEntry2 } = await supabase
         .from('users')
         .select('id')
@@ -174,10 +160,7 @@ export default function App() {
         });
       }
 
-      // 3. Set entries in order: Bracket #1 is entry1, Bracket #2 is entry2
-      const updatedEntries = [entry1, entry2];
-      setUserEntries(updatedEntries);
-      localStorage.setItem('acc_bracket_user_entries', JSON.stringify(updatedEntries));
+      await loadUserEntriesFromDb(cleanBase);
     } catch (err) {
       console.error('Error adding second bracket:', err);
     }
@@ -231,7 +214,6 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Always displays clean player name without numbers */}
               <div className="mt-2.5 inline-flex items-center px-4 py-1 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-base sm:text-lg font-bold text-blue-50 shadow-inner">
                 {isReturningUser ? 'Welcome Back,' : 'Welcome,'}&nbsp;
                 <span className="font-black text-white">{baseUserName}</span>!
@@ -346,6 +328,12 @@ export default function App() {
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
+                  <a
+                    href="#overlap-bracket"
+                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
+                  >
+                    <Layers className="w-3 h-3" /> Jump to Overlap Bracket
+                  </a>
                 </div>
               </div>
             )}
@@ -360,9 +348,17 @@ export default function App() {
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
                 entryNumber={idx + 1}
                 totalEntries={userEntries.length}
-                primaryUserName={userEntries[0]}
               />
             ))}
+
+            {/* 3RD BRACKET: OVERLAP BRACKET AT BOTTOM */}
+            {hasMultipleEntries && (
+              <OverlapBracket
+                entry1={userEntries[0]}
+                entry2={userEntries[1]}
+                bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
+              />
+            )}
 
             {/* Add 2nd Bracket option */}
             {!hasMultipleEntries && !isLocked && (
