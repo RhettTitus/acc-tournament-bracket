@@ -3,12 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
 import Bracket from './components/Bracket';
-import BracketComparison from './components/BracketComparison';
+import BracketOverlap from './components/BracketOverlap';
 import Leaderboard from './components/Leaderboard';
 import Payments from './components/Payments';
 import AdminSettings from './components/AdminSettings';
 import CountdownTimer from './components/CountdownTimer';
-import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Scale } from 'lucide-react';
+import { Trophy, BarChart3, DollarSign, Settings, User, PlusCircle, ArrowDown, Layers } from 'lucide-react';
 
 export default function App() {
   const [baseUserName, setBaseUserName] = useState<string | null>(null);
@@ -297,7 +297,7 @@ export default function App() {
         {activeTab === 'bracket' && (
           <div className="space-y-12">
             
-            {/* Quick jump navigation */}
+            {/* Quick jump navigation for 2 entries */}
             {hasMultipleEntries && (
               <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
@@ -314,16 +314,16 @@ export default function App() {
                     </a>
                   ))}
                   <a
-                    href="#bracket-comparison"
+                    href="#bracket-overlap"
                     className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
                   >
-                    <Scale className="w-3 h-3" /> Jump to Comparison
+                    <Layers className="w-3 h-3" /> Jump to Overlap Bracket
                   </a>
                 </div>
               </div>
             )}
 
-            {/* Bracket #1 and Bracket #2 */}
+            {/* Render Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -336,9 +336,9 @@ export default function App() {
               />
             ))}
 
-            {/* THE COMPARISON SECTION (Shown directly below Bracket #2 when user has 2 entries) */}
+            {/* 3RD BRACKET: OVERLAP BRACKET (Matches your file name BracketOverlap.tsx) */}
             {hasMultipleEntries && (
-              <BracketComparison
+              <BracketOverlap
                 entry1={userEntries[0]}
                 entry2={userEntries[1]}
                 bannerYear={settings?.banner_year || new Date().getFullYear().toString()}
