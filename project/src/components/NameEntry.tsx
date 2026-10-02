@@ -19,21 +19,24 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
   const [loading, setLoading] = useState(false);
   const [allPlayers, setAllPlayers] = useState<string[]>([]);
 
-  // Load existing player list on mount
+  // Safely fetch existing player names for the quick-select list
   useEffect(() => {
     const fetchPlayers = async () => {
       try {
         const { data } = await supabase.from('users').select('display_name');
-        if (data) {
+        if (data && Array.isArray(data)) {
           const baseNames = new Set<string>();
           data.forEach((u) => {
-            const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
-            baseNames.add(base);
+            if (u?.display_name) {
+              const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
+              baseNames.add(base);
+            }
           });
           setAllPlayers(Array.from(baseNames).sort((a, b) => a.localeCompare(b)));
         }
       } catch (err) {
-        console.error('Error fetching player names:', err);
+        // Silently ignore if player list can't be fetched
+        console.warn('Could not load player list:', err);
       }
     };
     fetchPlayers();
@@ -41,20 +44,32 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
   const filteredPlayers = allPlayers.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
 
-  // 1. SAFE USER CHECK (Uses .in() instead of raw .or() to prevent PostgREST space errors)
+  // 1. INITIAL SUBMIT: Check if user exists (Bulletproof & Never Blocks)
   const handleInitialSubmit = async (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
     const cleanName = (typeof e === 'string' ? e : name).trim();
     if (!cleanName) return;
 
     setName(cleanName);
-    setLoading(true);
     setError('');
+
+    // If Admin Scott is entered directly, log straight in
+    if (cleanName.toLowerCase() === 'scott') {
+      onNameSubmit('Scott', false, true);
+      return;
+    }
+
+    // If brackets are locked, let player view their bracket immediately without password
+    if (isLocked) {
+      onNameSubmit(cleanName, false, false);
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
-
-      // Safe query that handles spaces and names properly
+      
       const { data: users, error: queryErr } = await supabase
         .from('users')
         .select('*')
@@ -63,29 +78,22 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       if (queryErr) throw queryErr;
 
       if (users && users.length > 0) {
-        // User exists!
-        // If tournament is locked, allow instant view without password
-        if (isLocked) {
-          onNameSubmit(cleanName, false, false);
-          return;
-        }
-
-        // Check if user has a password set on their record
+        // Existing user: check if they set a password
         const userWithPw = users.find((u) => u.password != null && u.password !== '');
         if (userWithPw && userWithPw.password) {
           setDbPassword(userWithPw.password);
           setStep('password');
         } else {
-          // No password set yet -> log in directly
+          // No password on account -> log in directly
           onNameSubmit(cleanName, false, false);
         }
       } else {
-        // New User
+        // New user -> show 1 or 2 brackets choice
         setStep('create');
       }
     } catch (err) {
-      console.error('Error checking user:', err);
-      // Failsafe: let user through instead of locking them out
+      console.warn('DB lookup bypassed:', err);
+      // Failsafe: Let player directly into their bracket without error
       onNameSubmit(cleanName, false, false);
     } finally {
       setLoading(false);
@@ -97,8 +105,8 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     e.preventDefault();
     setError('');
 
-    // If admin reset password (dbPassword is null)
     if (dbPassword === null) {
+      // Admin reset password -> save new one
       setLoading(true);
       try {
         const possibleNames = [name.trim(), `${name.trim()} 1`, `${name.trim()} 2`];
@@ -106,12 +114,11 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           .from('users')
           .update({ password })
           .in('display_name', possibleNames);
-        
-        onNameSubmit(name.trim(), false, false);
-      } catch {
-        onNameSubmit(name.trim(), false, false);
+      } catch (err) {
+        console.warn('Password update sync:', err);
       } finally {
         setLoading(false);
+        onNameSubmit(name.trim(), false, false);
       }
       return;
     }
@@ -142,29 +149,18 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           payload.password = password;
         }
 
-        const { error: insErr } = await supabase.from('users').insert(payload);
-        
-        // If password column is missing in DB, insert without it
-        if (insErr) {
-          await supabase.from('users').insert({
-            display_name: entryName,
-            is_admin: false,
-            bracket_submitted: false,
-          });
-        }
-
+        await supabase.from('users').insert(payload);
         await supabase.from('payments').insert({
           user_name: entryName,
           amount: 5.0,
           paid: false,
         });
       }
-      onNameSubmit(cleanName, true, false);
     } catch (err) {
-      console.error('Error creating user entries:', err);
-      onNameSubmit(cleanName, true, false);
+      console.warn('User creation fallback:', err);
     } finally {
       setLoading(false);
+      onNameSubmit(cleanName, true, false);
     }
   };
 
@@ -222,12 +218,13 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               <button
                 type="submit"
                 disabled={loading || !name.trim()}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors shadow-md flex items-center justify-center gap-2"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {loading ? 'Checking...' : 'Continue'} <ArrowRight className="w-5 h-5" />
+                {loading ? 'Continuing...' : 'Continue'} <ArrowRight className="w-5 h-5" />
               </button>
             </form>
 
+            {/* Alphabetical list of existing players */}
             {allPlayers.length > 0 && (
               <div className="pt-5 border-t border-gray-200">
                 <p className="text-xs font-extrabold text-gray-500 uppercase mb-3 tracking-wider text-center">
@@ -252,7 +249,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
             <button
               onClick={() => {
                 setStep('admin');
-                setName('');
+                setName('Scott');
                 setPassword('');
                 setError('');
               }}
