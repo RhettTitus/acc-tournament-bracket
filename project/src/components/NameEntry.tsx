@@ -1,28 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, ArrowRight, Layers, Users, Lock, Eye, EyeOff, ShieldCheck, UserCheck } from 'lucide-react';
+import { Trophy, ArrowRight, UserCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface NameEntryProps {
   onNameSubmit: (name: string, isNewUser?: boolean, isAdminLogin?: boolean) => void;
-  isLocked: boolean;
+  isLocked?: boolean;
 }
 
-type Step = 'initial' | 'login' | 'create' | 'admin' | 'reset-pw';
-
-export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
-  const [step, setStep] = useState<Step>('initial');
+export default function NameEntry({ onNameSubmit }: NameEntryProps) {
   const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [bracketCount, setBracketCount] = useState<1 | 2>(1);
-  const [dbPassword, setDbPassword] = useState<string | null>(null);
-  
+  const [adminPassword, setAdminPassword] = useState('');
+  const [isAdminMode, setIsAdminMode] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const [allPlayers, setAllPlayers] = useState<string[]>([]);
 
-  // Safely fetch existing registered players for the list
+  // Load registered player names for the quick-tap list
   useEffect(() => {
     const fetchPlayers = async () => {
       try {
@@ -38,7 +30,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           setAllPlayers(Array.from(baseNames).sort((a, b) => a.localeCompare(b)));
         }
       } catch (err) {
-        console.warn('Could not load players list:', err);
+        // Silently ignore if offline
       }
     };
     fetchPlayers();
@@ -46,170 +38,31 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
   const filteredPlayers = allPlayers.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
 
-  // 1. INITIAL SUBMIT: Check if user exists (Never blocks with database error)
-  const handleInitialSubmit = async (e: React.FormEvent | string) => {
+  // 1. Direct submit (Zero DB blockers)
+  const handlePlayerSubmit = (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
     const cleanName = (typeof e === 'string' ? e : name).trim();
     if (!cleanName) return;
 
-    setName(cleanName);
-    setError('');
-
-    // Admin direct login
     if (cleanName.toLowerCase() === 'scott') {
-      onNameSubmit('Scott', false, true);
+      setIsAdminMode(true);
+      setName('Scott');
       return;
     }
 
-    // If locked, let user view their bracket immediately without password
-    if (isLocked) {
-      onNameSubmit(cleanName, false, false);
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
-      
-      const { data: users } = await supabase
-        .from('users')
-        .select('*')
-        .in('display_name', possibleNames);
-
-      if (users && users.length > 0) {
-        // Returning player
-        const userRecord = users.find((u) => u.password != null && u.password !== '');
-        if (userRecord && userRecord.password) {
-          setDbPassword(userRecord.password);
-          setStep('login');
-        } else {
-          // No password set or reset by admin -> let them set a password or enter
-          setDbPassword(null);
-          setStep('reset-pw');
-        }
-      } else {
-        // New player -> go to create account screen
-        setStep('create');
-      }
-    } catch (err) {
-      // Safe fallback: never block the user
-      console.warn('Lookup fallback:', err);
-      onNameSubmit(cleanName, false, false);
-    } finally {
-      setLoading(false);
-    }
+    onNameSubmit(cleanName, false, false);
   };
 
-  // 2. RETURNING PLAYER LOGIN
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    if (password === dbPassword) {
-      onNameSubmit(name.trim(), false, false);
-    } else {
-      setError('Incorrect password. Please try again.');
-    }
-  };
-
-  // 3. NEW PLAYER: Create Password & 1 or 2 Brackets
-  const handleCreateAccountSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanPass = password.trim();
-    if (!cleanPass || cleanPass.length < 3) {
-      setError('Please enter a password with at least 3 characters.');
-      return;
-    }
-
-    if (cleanPass !== confirmPassword.trim()) {
-      setError('Passwords do not match. Please re-enter.');
-      return;
-    }
-
-    setLoading(true);
-    const cleanName = name.trim();
-    const entriesToCreate = bracketCount === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
-
-    try {
-      for (const entryName of entriesToCreate) {
-        const payload: Record<string, any> = {
-          display_name: entryName,
-          is_admin: false,
-          bracket_submitted: false,
-          password: cleanPass,
-        };
-
-        const { error: insErr } = await supabase.from('users').insert(payload);
-        
-        // If password column is not in DB, insert without it
-        if (insErr) {
-          await supabase.from('users').insert({
-            display_name: entryName,
-            is_admin: false,
-            bracket_submitted: false,
-          });
-        }
-
-        await supabase.from('payments').insert({
-          user_name: entryName,
-          amount: 5.0,
-          paid: false,
-        });
-      }
-    } catch (err) {
-      console.warn('Insert fallback:', err);
-    } finally {
-      setLoading(false);
-      onNameSubmit(cleanName, true, false);
-    }
-  };
-
-  // 4. RESET PASSWORD (when password was reset)
-  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanPass = password.trim();
-    if (!cleanPass || cleanPass.length < 3) {
-      setError('Please enter a password with at least 3 characters.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const cleanName = name.trim();
-      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
-      
-      await supabase
-        .from('users')
-        .update({ password: cleanPass })
-        .in('display_name', possibleNames);
-    } catch (err) {
-      console.warn('Password update sync:', err);
-    } finally {
-      setLoading(false);
-      onNameSubmit(name.trim(), false, false);
-    }
-  };
-
-  // 5. ADMIN LOGIN: Scott / acc
+  // 2. Admin Submit
   const handleAdminSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().toLowerCase() === 'scott' && password === 'acc') {
+    setError('');
+
+    if (name.trim().toLowerCase() === 'scott' && adminPassword === 'acc') {
       onNameSubmit('Scott', false, true);
     } else {
       setError('Invalid admin credentials.');
     }
-  };
-
-  const resetForm = () => {
-    setStep('initial');
-    setPassword('');
-    setConfirmPassword('');
-    setError('');
   };
 
   return (
@@ -225,17 +78,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
             ACC Tournament Pool
           </h1>
           <p className="text-gray-600 text-xs sm:text-sm">
-            {step === 'admin'
-              ? 'Administrator Login'
-              : step === 'login'
-              ? `Welcome back, ${name}!`
-              : step === 'create'
-              ? `New Player Registration: ${name}`
-              : step === 'reset-pw'
-              ? `Set New Password for ${name}`
-              : isLocked
-              ? 'Select your name to view your bracket'
-              : 'Enter or select your name to begin'}
+            {isAdminMode ? 'Administrator Login' : 'Enter or select your name to begin'}
           </p>
         </div>
 
@@ -245,10 +88,9 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </div>
         )}
 
-        {/* ================= STEP 1: INITIAL NAME INPUT & PLAYER LIST ================= */}
-        {step === 'initial' && (
+        {!isAdminMode ? (
           <div className="space-y-6">
-            <form onSubmit={handleInitialSubmit} className="space-y-4">
+            <form onSubmit={handlePlayerSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase mb-1 text-center">
                   Your Full Name
@@ -266,14 +108,14 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
               <button
                 type="submit"
-                disabled={loading || !name.trim()}
+                disabled={!name.trim()}
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {loading ? 'Checking...' : 'Continue'} <ArrowRight className="w-5 h-5" />
+                Continue to Bracket <ArrowRight className="w-5 h-5" />
               </button>
             </form>
 
-            {/* List of existing registered players */}
+            {/* Alphabetical list of registered players */}
             {allPlayers.length > 0 && (
               <div className="pt-4 border-t border-gray-200">
                 <p className="text-xs font-extrabold text-gray-500 uppercase mb-2.5 tracking-wider text-center flex items-center justify-center gap-1.5">
@@ -285,8 +127,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                     <button
                       key={p}
                       type="button"
-                      onClick={() => handleInitialSubmit(p)}
-                      disabled={loading}
+                      onClick={() => handlePlayerSubmit(p)}
                       className="p-2.5 text-xs sm:text-sm font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 hover:text-blue-950 border border-blue-200 rounded-lg transition-colors text-center truncate shadow-xs active:scale-95"
                     >
                       {p}
@@ -295,12 +136,12 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                 </div>
               </div>
             )}
-            
+
             <button
               onClick={() => {
-                setStep('admin');
+                setIsAdminMode(true);
                 setName('Scott');
-                setPassword('');
+                setAdminPassword('');
                 setError('');
               }}
               className="w-full mt-2 text-xs font-bold text-blue-600 hover:underline block text-center"
@@ -308,72 +149,59 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               Admin Login
             </button>
           </div>
-        )}
-
-        {/* ================= STEP 2A: RETURNING USER PASSWORD LOGIN ================= */}
-        {step === 'login' && (
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
+        ) : (
+          <form onSubmit={handleAdminSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                Enter Your Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900"
-                  placeholder="Enter your password"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Username</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
+                placeholder="Scott"
+                autoFocus
+              />
             </div>
-
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Password</label>
+              <input
+                type="password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
+                placeholder="Enter admin password"
+              />
+            </div>
             <button
               type="submit"
-              disabled={loading || !password}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+              className="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl shadow-md"
             >
-              {loading ? 'Verifying...' : 'Unlock My Bracket'} <ShieldCheck className="w-5 h-5" />
+              Admin Login
             </button>
-
             <button
               type="button"
-              onClick={resetForm}
-              className="w-full text-xs text-gray-500 font-bold text-center block hover:text-gray-700"
+              onClick={() => {
+                setIsAdminMode(false);
+                setName('');
+                setAdminPassword('');
+                setError('');
+              }}
+              className="w-full text-xs text-blue-600 font-bold mt-2 hover:underline block text-center"
             >
-              ← Back to player list
+              ← Back to Player Login
             </button>
           </form>
         )}
 
-        {/* ================= STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT) ================= */}
-        {step === 'create' && (
-          <form onSubmit={handleCreateAccountSubmit} className="space-y-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
-              <span className="text-[11px] font-bold text-blue-600 uppercase">New Player Name</span>
-              <div className="text-base font-black text-blue-950">{name}</div>
-            </div>
+        {/* Entry fee info footer */}
+        <div className="mt-6 p-3.5 bg-blue-50 rounded-xl border border-blue-100 text-center">
+          <p className="text-xs text-blue-900 font-bold mb-0.5">Entry Fee: $5.00 per bracket</p>
+          <p className="text-[11px] text-blue-700">
+            Maximum 2 brackets per player. Submit your picks before the deadline!
+          </p>
+        </div>
 
-            {/* Password Field */}
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                Create a Password <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-10 py-2.5 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font
+      </div>
+    </div>
+  );
+}
