@@ -72,12 +72,10 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     try {
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
       
-      const { data: users, error: queryErr } = await supabase
+      const { data: users } = await supabase
         .from('users')
-        .select('display_name, password')
+        .select('*')
         .in('display_name', possibleNames);
-
-      if (queryErr) throw queryErr;
 
       if (users && users.length > 0) {
         // RETURNING PLAYER
@@ -86,7 +84,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           setDbPassword(userRecord.password);
           setStep('login');
         } else {
-          // Password was reset by admin -> let them set a new password
+          // Password was reset by admin or empty -> let them set a new password
           setDbPassword(null);
           setStep('reset-pw');
         }
@@ -95,8 +93,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
         setStep('create');
       }
     } catch (err) {
-      console.error('Lookup error:', err);
-      // If DB error, proceed to create
+      console.warn('Lookup bypassed:', err);
       setStep('create');
     } finally {
       setLoading(false);
@@ -137,7 +134,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
     try {
       for (const entryName of entriesToCreate) {
-        // Insert user record with password
         await supabase.from('users').insert({
           display_name: entryName,
           password: cleanPass,
@@ -145,24 +141,21 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           bracket_submitted: false,
         });
 
-        // Insert payment record ($5 per bracket)
         await supabase.from('payments').insert({
           user_name: entryName,
           amount: 5.0,
           paid: false,
         });
       }
-
-      onNameSubmit(cleanName, true, false);
-    } catch (err: any) {
-      console.error('Account creation error:', err);
-      setError(err?.message || 'Failed to create account. Please try again.');
+    } catch (err) {
+      console.warn('Insert warning:', err);
     } finally {
       setLoading(false);
+      onNameSubmit(cleanName, true, false);
     }
   };
 
-  // STEP 2C: PASSWORD RESET (when Admin resets password to null)
+  // STEP 2C: PASSWORD RESET (when Admin resets password)
   const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -182,12 +175,11 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
         .from('users')
         .update({ password: cleanPass })
         .in('display_name', possibleNames);
-
-      onNameSubmit(cleanName, false, false);
     } catch (err) {
-      setError('Error saving new password. Please try again.');
+      console.warn('Password update sync:', err);
     } finally {
       setLoading(false);
+      onNameSubmit(name.trim(), false, false);
     }
   };
 
@@ -255,7 +247,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 font-bold text-base text-center"
-                  placeholder="e.g. John Smith"
+                  placeholder="Type your name here..."
                   autoFocus
                 />
               </div>
@@ -265,7 +257,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                 disabled={loading || !name.trim()}
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {loading ? 'Checking...' : 'Continue'} <ArrowRight className="w-5 h-5" />
+                {loading ? 'Continuing...' : 'Continue'} <ArrowRight className="w-5 h-5" />
               </button>
             </form>
 
@@ -459,7 +451,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* ================= STEP 2C: RESET PASSWORD (ADMIN RESET) ================= */}
+        {/* ================= STEP 2C: RESET PASSWORD ================= */}
         {step === 'reset-pw' && (
           <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center text-xs text-amber-900 font-medium">
@@ -494,7 +486,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* ================= STEP 3: ADMIN LOGIN (SCOTT / ACC) ================= */}
+        {/* ================= STEP 3: ADMIN LOGIN ================= */}
         {step === 'admin' && (
           <form onSubmit={handleAdminSubmit} className="space-y-4">
             <div>
@@ -515,7 +507,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
-                placeholder="Enter admin password"
+                placeholder="Password"
               />
             </div>
             <button
@@ -533,15 +525,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
             </button>
           </form>
         )}
-
-        {/* Entry fee info footer */}
-        <div className="mt-6 p-3.5 bg-blue-50 rounded-xl border border-blue-100 text-center">
-          <p className="text-xs text-blue-900 font-bold mb-0.5">Entry Fee: $5.00 per bracket</p>
-          <p className="text-[11px] text-blue-700">
-            Maximum 2 brackets per player. Submit your picks before the deadline!
-          </p>
-        </div>
-
       </div>
     </div>
   );
