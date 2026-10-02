@@ -192,7 +192,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
     fixedTeam?: Team | null;
     gameId?: string;
   }) => {
-    // 1. Fixed seeded team (Always known, never diverges)
+    // 1. Fixed seeded team
     if (fixedTeam) {
       const p1Selected = picks1.get(gameId || '') === fixedTeam.id;
       const p2Selected = picks2.get(gameId || '') === fixedTeam.id;
@@ -238,7 +238,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
       );
     }
 
-    // 2. Advancing slots (Can be same or divergent)
+    // 2. Advancing slots
     const isAgree = team1 && team2 && team1.id === team2.id;
     const t1 = team1 || null;
     const t2 = team2 || null;
@@ -248,7 +248,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         <line x1={x} y1={y} x2={x + slotW} y2={y} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
         
         {isAgree && t1 ? (
-          // MATCHING PICKS: Single green block on top of the line
           <foreignObject x={x} y={y - 28} width={slotW} height={28}>
             <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase tracking-tight rounded bg-green-100 text-green-950 select-none">
               <span className="truncate">
@@ -261,7 +260,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             </div>
           </foreignObject>
         ) : (t1 || t2) ? (
-          // DIVERGENT PICKS: Bracket 1 Above Line, Bracket 2 Below Line
           <>
             {t1 && (
               <foreignObject x={x} y={y - 28} width={slotW} height={28}>
@@ -538,17 +536,4 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             {renderConnector(colX[1], 410, 530, colX[2])}
 
             <OverlapTeamSlot x={colX[1]} y={660} fixedTeam={getTeamBySeed(8)} gameId={r2g3?.id} />
-            <OverlapTeamSlot x={colX[1]} y={780} fixedTeam={getTeamBySeed(9)} gameId={r2g3?.id} />
-            {renderConnector(colX[1], 660, 780, colX[2])}
-
-            <OverlapTeamSlot x={colX[1]} y={920} team1={w1_r1g3} team2={w2_r1g3} gameId={r2g4?.id} />
-            <OverlapTeamSlot x={colX[1]} y={1040} fixedTeam={getTeamBySeed(5)} gameId={r2g4?.id} />
-            {renderConnector(colX[1], 920, 1040, colX[2])}
-
-            {/* ================= COLUMN 3 ================= */}
-            <OverlapTeamSlot x={colX[2]} y={60} fixedTeam={getTeamBySeed(2)} gameId={r3g1?.id} />
-            <OverlapTeamSlot x={colX[2]} y={190} team1={w1_r2g1} team2={w2_r2g1} gameId={r3g1?.id} />
-            {renderConnector(colX[2], 60, 190, colX[3])}
-
-            <OverlapTeamSlot x={colX[2]} y={340} fixedTeam={getTeamBySeed(3)} gameId={r3g2?.id} />
-            <OverlapTeamSlo
+            <OverlapT
