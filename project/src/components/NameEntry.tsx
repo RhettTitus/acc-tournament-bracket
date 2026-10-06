@@ -1,849 +1,436 @@
-import { useState, useEffect } from 'react';
-import { supabase, TournamentSettings, Team, Game } from '../lib/supabase';
-import { Settings, Save, Calendar, Edit2, Users, Trash2, AlertTriangle, RefreshCw, Trophy, CheckCircle, Lock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Trophy, ArrowRight, Layers, Users, Lock, Eye, EyeOff, ShieldCheck, UserCheck } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 
-interface AdminSettingsProps {
-  isAdmin: boolean;
+interface NameEntryProps {
+  onNameSubmit: (name: string, isNewUser?: boolean, isAdminLogin?: boolean) => void;
+  isLocked: boolean;
 }
 
-const ADVANCEMENT_MAP: Record<string, { nextRound: number; nextGameNumber: number; slot: 'team1_id' | 'team2_id' }> = {
-  '1-1': { nextRound: 2, nextGameNumber: 1, slot: 'team2_id' },
-  '1-2': { nextRound: 2, nextGameNumber: 2, slot: 'team2_id' },
-  '1-3': { nextRound: 2, nextGameNumber: 4, slot: 'team2_id' },
-  '2-1': { nextRound: 3, nextGameNumber: 1, slot: 'team2_id' },
-  '2-2': { nextRound: 3, nextGameNumber: 2, slot: 'team2_id' },
-  '2-3': { nextRound: 3, nextGameNumber: 3, slot: 'team2_id' },
-  '2-4': { nextRound: 3, nextGameNumber: 4, slot: 'team2_id' },
-  '3-1': { nextRound: 4, nextGameNumber: 1, slot: 'team1_id' },
-  '3-2': { nextRound: 4, nextGameNumber: 1, slot: 'team2_id' },
-  '3-3': { nextRound: 4, nextGameNumber: 2, slot: 'team1_id' },
-  '3-4': { nextRound: 4, nextGameNumber: 2, slot: 'team2_id' },
-  '4-1': { nextRound: 5, nextGameNumber: 1, slot: 'team1_id' },
-  '4-2': { nextRound: 5, nextGameNumber: 1, slot: 'team2_id' },
-};
+type Step = 'initial' | 'login' | 'create' | 'admin' | 'reset-pw';
 
-export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
-  const [settings, setSettings] = useState<TournamentSettings | null>(null);
-  const [bannerYear, setBannerYear] = useState('');
-  const [deadline, setDeadline] = useState('');
-  const [teams, setTeams] = useState<Team[]>([]);
-  const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<'settings' | 'teams' | 'games' | 'players' | 'reset'>('settings');
-  const [bulkRanks, setBulkRanks] = useState<Record<string, number | ''>>({});
-  const [editingGameId, setEditingGameId] = useState<string | null>(null);
-  const [editingWinner, setEditingWinner] = useState('');
-  const [players, setPlayers] = useState<Array<{ id: string; display_name: string; is_admin: boolean; created_at: string }>>([]);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [seedsSaved, setSeedsSaved] = useState(false);
-  const [bracketGenerated, setBracketGenerated] = useState(false);
-  const [tiebreakerScore, setTiebreakerScore] = useState<number | ''>('');
+export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
+  const [step, setStep] = useState<Step>('initial');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [bracketCount, setBracketCount] = useState<1 | 2>(1);
+  const [dbPassword, setDbPassword] = useState<string | null>(null);
+  
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [allPlayers, setAllPlayers] = useState<string[]>([]);
 
   useEffect(() => {
-    loadData();
+    const fetchPlayers = async () => {
+      try {
+        const { data } = await supabase.from('users').select('display_name');
+        if (data && Array.isArray(data)) {
+          const baseNames = new Set<string>();
+          data.forEach((u) => {
+            if (u?.display_name) {
+              const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
+              baseNames.add(base);
+            }
+          });
+          setAllPlayers(Array.from(baseNames).sort((a, b) => a.localeCompare(b)));
+        }
+      } catch (err) {
+        console.warn('Could not load players list:', err);
+      }
+    };
+    fetchPlayers();
   }, []);
 
-  const loadData = async () => {
+  const filteredPlayers = allPlayers.filter((p) => p.toLowerCase().includes(name.toLowerCase()));
+
+  // 1. INITIAL SUBMIT: Check if user exists (Bulletproof - NEVER blocks)
+  const handleInitialSubmit = async (e: React.FormEvent | string) => {
+    if (typeof e !== 'string') e.preventDefault();
+    const cleanName = (typeof e === 'string' ? e : name).trim();
+    if (!cleanName) return;
+
+    setName(cleanName);
+    setError('');
+
+    if (cleanName.toLowerCase() === 'scott') {
+      setStep('admin');
+      return;
+    }
+
+    if (isLocked) {
+      onNameSubmit(cleanName, false, false);
+      return;
+    }
+
     setLoading(true);
+
     try {
-      const [settingsRes, teamsRes, gamesRes, playersRes] = await Promise.all([
-        supabase.from('tournament_settings').select('*').limit(1).maybeSingle(),
-        supabase.from('teams').select('*'),
-        supabase.from('games').select('*').order('round').order('game_number'),
-        supabase.from('users').select('*').order('created_at'),
-      ]);
+      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
+      
+      const { data: users, error: queryErr } = await supabase
+        .from('users')
+        .select('*')
+        .in('display_name', possibleNames);
 
-      if (settingsRes.error) throw settingsRes.error;
-      if (teamsRes.error) throw teamsRes.error;
-      if (gamesRes.error) throw gamesRes.error;
-      if (playersRes.error) throw playersRes.error;
+      if (queryErr) throw queryErr;
 
-      if (settingsRes.data) {
-        setSettings(settingsRes.data);
-        setBannerYear(settingsRes.data.banner_year);
-        const deadlineDate = new Date(settingsRes.data.deadline);
-        setDeadline(deadlineDate.toISOString().slice(0, 16));
-        setTiebreakerScore(settingsRes.data.tiebreaker_score ?? '');
-      }
-
-      const loadedTeams = teamsRes.data || [];
-      loadedTeams.sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
-      setTeams(loadedTeams);
-
-      const rankMap: Record<string, number | ''> = {};
-      loadedTeams.forEach((team) => {
-        rankMap[team.id] = team.rank ?? '';
-      });
-      setBulkRanks(rankMap);
-
-      const uniqueGameMap = new Map<string, Game>();
-      (gamesRes.data || []).forEach((g) => {
-        const key = `${g.round}-${g.game_number}`;
-        if (!uniqueGameMap.has(key)) {
-          uniqueGameMap.set(key, g);
+      if (users && users.length > 0) {
+        const userRecord = users.find((u) => u.password != null && u.password !== '');
+        if (userRecord && userRecord.password) {
+          setDbPassword(userRecord.password);
+          setStep('login');
+        } else {
+          setDbPassword(null);
+          setStep('reset-pw');
         }
-      });
-      const uniqueGames = Array.from(uniqueGameMap.values());
-      setGames(uniqueGames);
-      setBracketGenerated(uniqueGames.length > 0);
-
-      setPlayers(playersRes.data || []);
-    } catch (error) {
-      console.error('Error loading data:', error);
-      setMessage('Error loading data');
+      } else {
+        setStep('create');
+      }
+    } catch (err) {
+      // Safe fallback: never block the user
+      console.warn('Lookup fallback:', err);
+      onNameSubmit(cleanName, false, false);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSaveSettings = async () => {
-    if (!isAdmin || !settings) {
-      setMessage('Only administrators can update settings');
+  // 2. RETURNING PLAYER LOGIN
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (password === dbPassword) {
+      onNameSubmit(name.trim(), false, false);
+    } else {
+      setError('Incorrect password. Please try again.');
+    }
+  };
+
+  // 3. NEW PLAYER: Create Password & Brackets
+  const handleCreateAccountSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const cleanPass = password.trim();
+    if (!cleanPass || cleanPass.length < 3) {
+      setError('Please enter a password with at least 3 characters.');
       return;
     }
 
-    setSaving(true);
-    setMessage('');
-
-    try {
-      const { error } = await supabase
-        .from('tournament_settings')
-        .update({
-          banner_year: bannerYear,
-          deadline: new Date(deadline).toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', settings.id);
-
-      if (error) throw error;
-      setMessage('Settings saved successfully!');
-      await loadData();
-    } catch (error) {
-      console.error('Error saving settings:', error);
-      setMessage('Error saving settings');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveAllRanks = async () => {
-    setSaving(true);
-    setMessage('');
-    try {
-      await supabase.from('teams').update({ rank: null }).neq('id', '00000000-0000-0000-0000-000000000000');
-
-      for (const [teamId, rank] of Object.entries(bulkRanks)) {
-        if (rank !== '' && rank !== null) {
-          const { error } = await supabase.from('teams').update({ rank }).eq('id', teamId);
-          if (error) throw error;
-        }
-      }
-
-      setMessage('All team seeds saved successfully!');
-      setSeedsSaved(true);
-      await loadData();
-    } catch (error) {
-      console.error('Error saving rankings:', error);
-      setMessage('Error saving team seeds');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleGenerateBracket = async () => {
-    try {
-      setSaving(true);
-      setMessage('Generating ACC bracket...');
-
-      const rankedTeams = teams.filter((t) => t.rank).sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
-
-      if (rankedTeams.length < 15) {
-        setMessage(`ACC tournament requires 15 ranked teams. Only ${rankedTeams.length} teams have seeds assigned.`);
-        setSaving(false);
-        return;
-      }
-
-      await supabase.from('games').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-
-      const allGames: any[] = [];
-
-      const seed1 = rankedTeams[0];
-      const seed2 = rankedTeams[1];
-      const seed3 = rankedTeams[2];
-      const seed4 = rankedTeams[3];
-      const seed5 = rankedTeams[4];
-      const seed6 = rankedTeams[5];
-      const seed7 = rankedTeams[6];
-      const seed8 = rankedTeams[7];
-      const seed9 = rankedTeams[8];
-      const seed10 = rankedTeams[9];
-      const seed11 = rankedTeams[10];
-      const seed12 = rankedTeams[11];
-      const seed13 = rankedTeams[12];
-      const seed14 = rankedTeams[13];
-      const seed15 = rankedTeams[14];
-
-      allGames.push({ round: 1, game_number: 1, team1_id: seed10.id, team2_id: seed15.id, winner_id: null });
-      allGames.push({ round: 1, game_number: 2, team1_id: seed11.id, team2_id: seed14.id, winner_id: null });
-      allGames.push({ round: 1, game_number: 3, team1_id: seed12.id, team2_id: seed13.id, winner_id: null });
-
-      allGames.push({ round: 2, game_number: 1, team1_id: seed7.id, team2_id: null, winner_id: null });
-      allGames.push({ round: 2, game_number: 2, team1_id: seed6.id, team2_id: null, winner_id: null });
-      allGames.push({ round: 2, game_number: 3, team1_id: seed8.id, team2_id: seed9.id, winner_id: null });
-      allGames.push({ round: 2, game_number: 4, team1_id: seed5.id, team2_id: null, winner_id: null });
-
-      allGames.push({ round: 3, game_number: 1, team1_id: seed2.id, team2_id: null, winner_id: null });
-      allGames.push({ round: 3, game_number: 2, team1_id: seed3.id, team2_id: null, winner_id: null });
-      allGames.push({ round: 3, game_number: 3, team1_id: seed1.id, team2_id: null, winner_id: null });
-      allGames.push({ round: 3, game_number: 4, team1_id: seed4.id, team2_id: null, winner_id: null });
-
-      allGames.push({ round: 4, game_number: 1, team1_id: null, team2_id: null, winner_id: null });
-      allGames.push({ round: 4, game_number: 2, team1_id: null, team2_id: null, winner_id: null });
-
-      allGames.push({ round: 5, game_number: 1, team1_id: null, team2_id: null, winner_id: null });
-
-      const { error } = await supabase.from('games').insert(allGames);
-      if (error) throw error;
-
-      setMessage('ACC bracket generated cleanly with exactly 14 tournament games!');
-      setBracketGenerated(true);
-      await loadData();
-    } catch (error) {
-      console.error('Error generating bracket:', error);
-      setMessage('Error generating bracket');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveWinner = async (game: Game) => {
-    try {
-      setSaving(true);
-      const newWinnerId = editingWinner || null;
-
-      const { error: gameError } = await supabase
-        .from('games')
-        .update({ winner_id: newWinnerId })
-        .eq('id', game.id);
-
-      if (gameError) throw gameError;
-
-      const nextMapping = ADVANCEMENT_MAP[`${game.round}-${game.game_number}`];
-      if (nextMapping) {
-        const nextGame = games.find(
-          (g) => g.round === nextMapping.nextRound && g.game_number === nextMapping.nextGameNumber
-        );
-
-        if (nextGame) {
-          const updatePayload: Record<string, any> = {
-            [nextMapping.slot]: newWinnerId,
-          };
-
-          if (nextGame.winner_id && nextGame.winner_id !== newWinnerId) {
-            if (game.winner_id === nextGame.winner_id) {
-              updatePayload.winner_id = null;
-            }
-          }
-
-          const { error: nextError } = await supabase
-            .from('games')
-            .update(updatePayload)
-            .eq('id', nextGame.id);
-
-          if (nextError) throw nextError;
-        }
-      }
-
-      setMessage(
-        newWinnerId
-          ? 'Winner saved! Next round matchup updated.'
-          : 'Game result cleared. Next round reset to TBD.'
-      );
-      setEditingGameId(null);
-      await loadData();
-    } catch (error) {
-      console.error('Error saving game winner:', error);
-      setMessage('Error saving game winner');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveTiebreaker = async () => {
-    if (!isAdmin || !settings) {
-      setMessage('Only administrators can update settings');
+    if (cleanPass !== confirmPassword.trim()) {
+      setError('Passwords do not match. Please re-enter.');
       return;
     }
 
-    setSaving(true);
-    setMessage('');
+    setLoading(true);
+    const cleanName = name.trim();
+    const entriesToCreate = bracketCount === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
 
     try {
-      const { error } = await supabase
-        .from('tournament_settings')
-        .update({
-          tiebreaker_score: tiebreakerScore === '' ? null : tiebreakerScore,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', settings.id);
+      for (const entryName of entriesToCreate) {
+        const payload: Record<string, any> = {
+          display_name: entryName,
+          is_admin: false,
+          bracket_submitted: false,
+          password: cleanPass,
+        };
 
-      if (error) throw error;
-      setMessage('Tiebreaker score saved successfully!');
-      await loadData();
-    } catch (error) {
-      console.error('Error saving tiebreaker:', error);
-      setMessage('Error saving tiebreaker score');
+        const { error: insErr } = await supabase.from('users').insert(payload);
+        
+        if (insErr) {
+          await supabase.from('users').insert({
+            display_name: entryName,
+            is_admin: false,
+            bracket_submitted: false,
+          });
+        }
+
+        await supabase.from('payments').insert({
+          user_name: entryName,
+          amount: 5.0,
+          paid: false,
+        });
+      }
+    } catch (err) {
+      console.warn('Insert fallback:', err);
     } finally {
-      setSaving(false);
+      setLoading(false);
+      onNameSubmit(cleanName, true, false);
     }
   };
 
-  const handleToggleAdmin = async (playerId: string, currentAdmin: boolean) => {
-    try {
-      const { error } = await supabase.from('users').update({ is_admin: !currentAdmin }).eq('id', playerId);
-      if (error) throw error;
-      setMessage(`Admin status updated.`);
-      await loadData();
-    } catch (error) {
-      console.error('Error toggling admin:', error);
-      setMessage(`Error updating admin status.`);
+  // 4. RESET PASSWORD (when admin resets it)
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const cleanPass = password.trim();
+    if (!cleanPass || cleanPass.length < 3) {
+      setError('Please enter a password with at least 3 characters.');
+      return;
     }
-  };
 
-  const handleDeletePlayer = async (playerId: string, playerName: string, isPlayerAdmin: boolean) => {
-    const warning = isPlayerAdmin
-      ? `${playerName} is an admin. Are you sure you want to delete this admin account and all their bracket picks?`
-      : `Are you sure you want to delete ${playerName} and all their bracket picks?`;
-    if (!confirm(warning)) return;
-
+    setLoading(true);
     try {
-      await supabase.from('picks').delete().eq('user_name', playerName);
-      await supabase.from('payments').delete().eq('user_name', playerName);
-      const { error } = await supabase.from('users').delete().eq('id', playerId);
-
-      if (error) throw error;
-      setMessage(`Player "${playerName}" deleted successfully.`);
-      await loadData();
-    } catch (error) {
-      console.error('Error deleting player:', error);
-      setMessage(`Error deleting player.`);
-    }
-  };
-
-  const handleResetTournament = async () => {
-    setSaving(true);
-    setMessage('');
-    try {
-      await supabase.from('picks').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      await supabase.from('payments').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      await supabase.from('users').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      await supabase.from('games').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      await supabase.from('teams').update({ rank: null }).neq('id', '00000000-0000-0000-0000-000000000000');
-
-      setMessage('Tournament reset complete. All players, picks, payments, games, and rankings have been cleared.');
-      setConfirmReset(false);
-      await loadData();
-    } catch (error) {
-      console.error('Error resetting tournament:', error);
-      setMessage('Error resetting tournament');
+      const cleanName = name.trim();
+      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
+      
+      await supabase
+        .from('users')
+        .update({ password: cleanPass })
+        .in('display_name', possibleNames);
+    } catch (err) {
+      console.warn('Password update sync:', err);
     } finally {
-      setSaving(false);
+      setLoading(false);
+      onNameSubmit(name.trim(), false, false);
     }
   };
 
-  const getTeam = (teamId: string | null): Team | null => {
-    if (!teamId) return null;
-    return teams.find((t) => t.id === teamId) || null;
+  // 5. ADMIN LOGIN
+  const handleAdminSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.trim().toLowerCase() === 'scott' && password === 'acc') {
+      onNameSubmit('Scott', false, true);
+    } else {
+      setError('Invalid admin credentials.');
+    }
   };
 
-  if (!isAdmin) {
-    return (
-      <div className="p-6 max-w-4xl mx-auto">
-        <div className="bg-red-50 border-2 border-red-300 rounded-lg p-6 text-center">
-          <p className="text-red-800 font-semibold">Access Denied: Administrator privileges required</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-96">
-        <div className="text-gray-600 font-semibold">Loading settings...</div>
-      </div>
-    );
-  }
+  const resetForm = () => {
+    setStep('initial');
+    setPassword('');
+    setConfirmPassword('');
+    setError('');
+  };
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto font-sans">
-      <div className="mb-6">
-        <div className="flex items-center gap-3 mb-6">
-          <Settings className="w-6 h-6 text-blue-600" />
-          <h2 className="text-2xl font-bold text-gray-900">Admin Settings</h2>
-        </div>
-
-        <div className="flex gap-2 mb-6 flex-wrap">
-          <button
-            onClick={() => setActiveTab('settings')}
-            className={`px-5 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'settings' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
-            }`}
-          >
-            Tournament Settings
-          </button>
-          <button
-            onClick={() => setActiveTab('teams')}
-            className={`px-5 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'teams' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
-            }`}
-          >
-            Teams & Ranking
-          </button>
-          <button
-            onClick={() => setActiveTab('games')}
-            className={`px-5 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'games' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
-            }`}
-          >
-            Bracket Games (Results)
-          </button>
-          <button
-            onClick={() => setActiveTab('players')}
-            className={`px-5 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'players' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
-            }`}
-          >
-            Manage Players
-          </button>
-          <button
-            onClick={() => setActiveTab('reset')}
-            className={`px-5 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'reset' ? 'bg-red-600 text-white shadow' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
-            }`}
-          >
-            Reset Tournament
-          </button>
-        </div>
-      </div>
-
-      {message && (
-        <div
-          className={`mb-6 p-4 rounded-lg font-semibold ${
-            message.includes('Error')
-              ? 'bg-red-50 border border-red-300 text-red-800'
-              : 'bg-green-50 border border-green-300 text-green-800'
-          }`}
-        >
-          {message}
-        </div>
-      )}
-
-      {/* 1. TOURNAMENT SETTINGS TAB */}
-      {activeTab === 'settings' && (
-        <div className="bg-white rounded-xl shadow-md p-6 space-y-6 text-gray-900">
-          <div>
-            <label htmlFor="bannerYear" className="block text-sm font-bold text-gray-700 mb-2">
-              Tournament Year
-            </label>
-            <input
-              id="bannerYear"
-              type="text"
-              value={bannerYear}
-              onChange={(e) => setBannerYear(e.target.value)}
-              className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-bold"
-              placeholder="e.g., 2026"
-            />
+    <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 flex items-center justify-center p-4 font-sans">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-8 border-2 border-orange-400">
+        
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-blue-600 rounded-full mb-3 shadow-md">
+            <Trophy className="w-7 h-7 sm:w-8 sm:h-8 text-white" />
           </div>
-
-          <div>
-            <label htmlFor="deadline" className="block text-sm font-bold text-gray-700 mb-2">
-              <Calendar className="w-4 h-4 inline mr-1" />
-              Bracket Submission Deadline (EST)
-            </label>
-            <input
-              id="deadline"
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-bold"
-            />
-            <p className="text-xs text-gray-500 mt-1">Set this to a future date so players can submit brackets.</p>
-          </div>
-
-          <button
-            onClick={handleSaveSettings}
-            disabled={saving}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow"
-          >
-            <Save className="w-5 h-5" />
-            {saving ? 'Saving...' : 'Save Settings'}
-          </button>
-        </div>
-      )}
-
-      {/* 2. TEAMS TAB */}
-      {activeTab === 'teams' && (
-        <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
-          <h3 className="text-lg font-bold text-gray-900 mb-2">Assign Team Seeds (1 - 15)</h3>
-          <p className="text-gray-600 text-sm mb-4">
-            Select seed 1-15 for each team. Click "Save All Seeds", then click "Generate Bracket".
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 mb-1 tracking-tight">
+            ACC Tournament Pool
+          </h1>
+          <p className="text-gray-600 text-xs sm:text-sm">
+            {step === 'admin'
+              ? 'Administrator Login'
+              : step === 'login'
+              ? `Welcome back, ${name}!`
+              : step === 'create'
+              ? `New Player Registration: ${name}`
+              : step === 'reset-pw'
+              ? `Set New Password for ${name}`
+              : isLocked
+              ? 'Select your name to view your bracket'
+              : 'Enter or select your name to begin'}
           </p>
-          <div className="overflow-x-auto mb-6">
-            <table className="w-full border-collapse">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="px-4 py-2.5 text-left font-bold text-gray-700">Team Name</th>
-                  <th className="px-4 py-2.5 text-left font-bold text-gray-700">Seed</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team, index) => {
-                  const currentRank = bulkRanks[team.id] ?? '';
-                  const usedSeeds = new Set<number>();
-                  Object.entries(bulkRanks).forEach(([id, rank]) => {
-                    if (rank !== '' && id !== team.id) {
-                      usedSeeds.add(Number(rank));
-                    }
-                  });
-                  return (
-                    <tr key={team.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                      <td className="px-4 py-2.5 text-gray-900 font-bold text-sm">{team.name}</td>
-                      <td className="px-4 py-2.5">
-                        <select
-                          value={currentRank}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? '' : parseInt(e.target.value);
-                            setBulkRanks({ ...bulkRanks, [team.id]: val });
-                            setSeedsSaved(false);
-                          }}
-                          className="w-28 px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 font-bold text-sm"
-                        >
-                          <option value="">-</option>
-                          {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => (
-                            <option key={n} value={n} disabled={usedSeeds.has(n)}>
-                              Seed {n}{usedSeeds.has(n) ? ' (taken)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex gap-3 flex-wrap">
-            <button
-              onClick={handleSaveAllRanks}
-              disabled={saving || seedsSaved}
-              className={`flex-1 font-bold py-3 px-6 rounded-lg transition-colors shadow ${
-                seedsSaved ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              {saving ? 'Saving...' : seedsSaved ? 'All Seeds Saved' : 'Save All Seeds'}
-            </button>
-            <button
-              onClick={handleGenerateBracket}
-              disabled={saving}
-              className="flex-1 font-bold py-3 px-6 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors disabled:opacity-50 shadow"
-            >
-              {saving ? 'Generating...' : 'Generate 14-Game Bracket'}
-            </button>
-          </div>
         </div>
-      )}
 
-      {/* 3. GAMES (RESULTS) TAB */}
-      {activeTab === 'games' && (
-        <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
-          <div className="mb-4">
-            <h3 className="text-lg font-bold text-gray-900">Record Tournament Results</h3>
-            <p className="text-sm text-gray-600">
-              Pick the winner between the 2 playing teams. The winner will automatically advance to the next round.
-            </p>
+        {error && (
+          <div className="p-3 mb-4 bg-red-50 border border-red-300 rounded-lg text-red-800 text-xs font-semibold text-center">
+            {error}
           </div>
+        )}
 
-          {games.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <p>No games generated yet. Go to "Teams & Ranking" tab to assign seeds and generate games.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {games.map((game) => {
-                const team1 = getTeam(game.team1_id);
-                const team2 = getTeam(game.team2_id);
-                const winner = getTeam(game.winner_id);
-                const isReady = !!team1 && !!team2;
-                const isChampionship = game.round === 5 && game.game_number === 1;
-
-                return (
-                  <div
-                    key={game.id}
-                    className={`border-2 rounded-lg p-4 transition-all ${
-                      isChampionship ? 'border-yellow-400 bg-yellow-50/30' : 'border-gray-200 bg-white'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center mb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-gray-900 text-sm">
-                          Round {game.round} - Game {game.game_number}
-                          {isChampionship && ' (Championship)'}
-                        </span>
-                        {winner && (
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full">
-                            <CheckCircle className="w-3.5 h-3.5" />
-                            {isChampionship ? `Champion: ${winner.name}` : `Winner: ${winner.name}`}
-                          </span>
-                        )}
-                      </div>
-
-                      {isReady ? (
-                        editingGameId !== game.id && (
-                          <button
-                            onClick={() => {
-                              setEditingGameId(game.id);
-                              setEditingWinner(game.winner_id || '');
-                            }}
-                            className="flex items-center gap-1 px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded text-sm font-bold transition-colors"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                            {winner ? 'Change Winner' : 'Set Winner'}
-                          </button>
-                        )
-                      ) : (
-                        <span className="text-xs text-gray-400 italic bg-gray-100 px-2.5 py-1 rounded">
-                          Waiting on prior game results
-                        </span>
-                      )}
-                    </div>
-
-                    {editingGameId === game.id ? (
-                      <div className="space-y-3 bg-gray-50 p-4 rounded-lg border border-gray-300">
-                        <div>
-                          <label className="block text-sm font-bold text-gray-800 mb-1">
-                            Choose Game Winner:
-                          </label>
-                          <select
-                            value={editingWinner}
-                            onChange={(e) => setEditingWinner(e.target.value)}
-                            className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-bold bg-white"
-                          >
-                            <option value="">-- Not Decided Yet (In Progress) --</option>
-                            {team1 && (
-                              <option value={team1.id}>
-                                #{team1.rank} {team1.name}
-                              </option>
-                            )}
-                            {team2 && (
-                              <option value={team2.id}>
-                                #{team2.rank} {team2.name}
-                              </option>
-                            )}
-                          </select>
-                        </div>
-
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleSaveWinner(game)}
-                            disabled={saving}
-                            className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold transition-colors disabled:opacity-50 shadow"
-                          >
-                            {saving ? 'Saving...' : 'Save & Advance Winner'}
-                          </button>
-                          <button
-                            onClick={() => setEditingGameId(null)}
-                            disabled={saving}
-                            className="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 rounded-lg font-bold transition-colors"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between py-2 px-4 bg-gray-50 rounded-lg border border-gray-200">
-                        <div className="text-center flex-1">
-                          <p className={`font-bold ${team1 ? 'text-gray-900' : 'text-gray-400 italic'}`}>
-                            {team1 ? team1.name : 'TBD'}
-                          </p>
-                          {team1 && <p className="text-xs text-gray-500 font-semibold">#{team1.rank}</p>}
-                        </div>
-
-                        <span className="text-gray-400 font-bold px-4 text-xs">VS</span>
-
-                        <div className="text-center flex-1">
-                          <p className={`font-bold ${team2 ? 'text-gray-900' : 'text-gray-400 italic'}`}>
-                            {team2 ? team2.name : 'TBD'}
-                          </p>
-                          {team2 && <p className="text-xs text-gray-500 font-semibold">#{team2.rank}</p>}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Tiebreaker Final Score Input */}
-          {games.length > 0 && (
-            <div className="mt-8 border-2 border-yellow-300 rounded-xl p-5 bg-yellow-50">
-              <h4 className="font-bold text-gray-900 mb-1">Official Championship Tiebreaker Score</h4>
-              <p className="text-sm text-gray-600 mb-3">
-                Enter the actual final combined score of the Championship Game once concluded to calculate leaderboard tiebreaker rankings.
-              </p>
-              <div className="flex gap-2 items-center">
+        {/* STEP 1: INITIAL NAME INPUT */}
+        {step === 'initial' && (
+          <div className="space-y-6">
+            <form onSubmit={handleInitialSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase mb-1 text-center">
+                  Your Full Name
+                </label>
                 <input
-                  type="number"
-                  value={tiebreakerScore}
-                  onChange={(e) => setTiebreakerScore(e.target.value === '' ? '' : parseInt(e.target.value))}
-                  className="flex-1 px-4 py-2 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-bold"
-                  placeholder="e.g., 148"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 font-bold text-base text-center"
+                  placeholder="e.g. John Smith"
+                  autoFocus
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !name.trim()}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {loading ? 'Checking...' : 'Continue'} <ArrowRight className="w-5 h-5" />
+              </button>
+            </form>
+
+            {/* List of existing registered players */}
+            {allPlayers.length > 0 && (
+              <div className="pt-4 border-t border-gray-200">
+                <p className="text-xs font-extrabold text-gray-500 uppercase mb-2.5 tracking-wider text-center flex items-center justify-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-blue-600" />
+                  Registered Players ({allPlayers.length}):
+                </p>
+                <div className="max-h-44 overflow-y-auto grid grid-cols-2 gap-2 pr-1">
+                  {filteredPlayers.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => handleInitialSubmit(p)}
+                      disabled={loading}
+                      className="p-2.5 text-xs sm:text-sm font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 hover:text-blue-950 border border-blue-200 rounded-lg transition-colors text-center truncate shadow-xs active:scale-95"
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            <button
+              onClick={() => {
+                setStep('admin');
+                setName('Scott');
+                setPassword('');
+                setError('');
+              }}
+              className="w-full mt-2 text-xs font-bold text-blue-600 hover:underline block text-center"
+            >
+              Admin Login
+            </button>
+          </div>
+        )}
+
+        {/* STEP 2A: RETURNING USER LOGIN */}
+        {step === 'login' && (
+          <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Enter Your Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-10 pr-10 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900"
+                  placeholder="Enter your password"
+                  autoFocus
                 />
                 <button
-                  onClick={handleSaveTiebreaker}
-                  disabled={saving}
-                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold transition-colors disabled:opacity-50 shadow"
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
-                  {saving ? 'Saving...' : 'Save Score'}
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
-              {settings?.tiebreaker_score != null && (
-                <p className="text-sm text-green-700 font-bold mt-2">
-                  Current tiebreaker score: {settings.tiebreaker_score} pts
-                </p>
-              )}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* 4. MANAGE PLAYERS TAB */}
-      {activeTab === 'players' && (
-        <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-5 h-5 text-blue-600" />
-            <h3 className="text-lg font-bold text-gray-900">Manage Players</h3>
-          </div>
-          {players.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <p>No players have joined yet.</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="px-4 py-3 text-left font-bold text-gray-700">Player Name</th>
-                    <th className="px-4 py-3 text-left font-bold text-gray-700">Role</th>
-                    <th className="px-4 py-3 text-left font-bold text-gray-700">Joined</th>
-                    <th className="px-4 py-3 text-center font-bold text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {players.map((player, index) => (
-                    <tr key={player.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                      <td className="px-4 py-3 font-bold text-gray-900">{player.display_name}</td>
-                      <td className="px-4 py-3">
-                        {player.is_admin ? (
-                          <span className="inline-flex items-center gap-1 bg-blue-100 text-blue-800 px-3 py-0.5 rounded-full text-xs font-bold">
-                            <Settings className="w-3 h-3" /> Admin
-                          </span>
-                        ) : (
-                          <span className="text-gray-600 text-xs font-semibold">Player</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-gray-600">
-                        {new Date(player.created_at).toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
-                          <button
-                            onClick={async () => {
-                              if (!confirm(`Reset password for ${player.display_name}? They will be prompted to create a new password on their next login.`)) return;
-                              await supabase.from('users').update({ password: null }).eq('display_name', player.display_name);
-                              setMessage(`Password reset for ${player.display_name}.`);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold transition-colors bg-amber-100 hover:bg-amber-200 text-amber-900 shadow-xs"
-                          >
-                            <Lock className="w-3.5 h-3.5" /> Reset PW
-                          </button>
-
-                          <button
-                            onClick={() => handleToggleAdmin(player.id, player.is_admin)}
-                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
-                              player.is_admin ? 'bg-blue-100 hover:bg-blue-200 text-blue-800' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                            }`}
-                          >
-                            <Settings className="w-3.5 h-3.5" /> {player.is_admin ? 'Demote' : 'Promote'}
-                          </button>
-
-                          <button
-                            onClick={() => handleDeletePlayer(player.id, player.display_name, player.is_admin)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold transition-colors bg-red-100 hover:bg-red-200 text-red-800"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 5. RESET TOURNAMENT TAB */}
-      {activeTab === 'reset' && (
-        <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
-          <div className="flex items-center gap-2 mb-4">
-            <AlertTriangle className="w-5 h-5 text-red-600" />
-            <h3 className="text-lg font-bold text-gray-900">Reset Tournament</h3>
-          </div>
-          <p className="text-gray-600 text-sm mb-4">
-            This will permanently delete <strong>all players, bracket picks, payments, and generated games</strong>.
-          </p>
-
-          {!confirmReset ? (
-            <button
-              onClick={() => setConfirmReset(true)}
-              className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-colors flex items-center justify-center gap-2 shadow"
-            >
-              <Trash2 className="w-5 h-5" />
-              Reset Tournament Data
+            <button type="submit" disabled={loading || !password} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+              {loading ? 'Verifying...' : 'Unlock My Bracket'} <ShieldCheck className="w-5 h-5" />
             </button>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-center font-bold text-red-900">Are you sure you want to delete everything?</p>
-              <div className="flex gap-3">
-                <button
-                  onClick={handleResetTournament}
-                  disabled={saving}
-                  className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow"
-                >
-                  <RefreshCw className={`w-5 h-5 ${saving ? 'animate-spin' : ''}`} />
-                  {saving ? 'Resetting...' : 'Yes, Delete Everything'}
-                </button>
-                <button
-                  onClick={() => setConfirmReset(false)}
-                  disabled={saving}
-                  className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-3 px-6 rounded-lg transition-colors"
-                >
-                  Cancel
+
+            <button type="button" onClick={resetForm} className="w-full text-xs text-gray-500 font-bold text-center block hover:text-gray-700">
+              ← Back to player list
+            </button>
+          </form>
+        )}
+
+        {/* STEP 2B: CREATE BRACKETS (NEW USER) */}
+        {step === 'create' && (
+          <form onSubmit={handleCreateAccountSubmit} className="space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+              <span className="text-[11px] font-bold text-blue-600 uppercase">New Player Name</span>
+              <div className="text-base font-black text-blue-950">{name}</div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Create a Password <span className="text-red-500">*</span></label>
+              <div className="relative mb-4">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-9 pr-10 py-2.5 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900 text-sm"
+                  placeholder="Min. 3 characters"
+                  autoFocus
+                />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
-          )}
-        </div>
-      )}
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Confirm Password <span className="text-red-500">*</span></label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2.5 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900 text-sm"
+                  placeholder="Re-enter password"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 text-center">How many brackets will you enter?</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button type="button" onClick={() => setBracketCount(1)} className={`p-3 border-2 rounded-xl text-center transition-all flex flex-col items-center ${bracketCount === 1 ? 'border-blue-600 bg-blue-50 text-blue-900 shadow-sm' : 'border-gray-200 hover:border-gray-300 text-gray-600 bg-white'}`}>
+                  <Users className="w-5 h-5 mb-0.5" />
+                  <span className="font-bold text-xs sm:text-sm">1 Bracket</span>
+                  <span className="text-[11px] font-semibold text-gray-500">$5.00</span>
+                </button>
+
+                <button type="button" onClick={() => setBracketCount(2)} className={`p-3 border-2 rounded-xl text-center transition-all flex flex-col items-center ${bracketCount === 2 ? 'border-orange-500 bg-orange-50 text-orange-950 shadow-sm' : 'border-gray-200 hover:border-gray-300 text-gray-600 bg-white'}`}>
+                  <Layers className="w-5 h-5 mb-0.5 text-orange-500" />
+                  <span className="font-bold text-xs sm:text-sm">2 Brackets</span>
+                  <span className="text-[11px] font-extrabold text-orange-600">$10.00</span>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" disabled={loading || !password || !confirmPassword} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 mt-2">
+              {loading ? 'Creating Account...' : 'Create Account & Start Picks'} <ArrowRight className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={resetForm} className="w-full text-xs text-gray-500 font-bold text-center block hover:text-gray-700 pt-1">← Back to change name</button>
+          </form>
+        )}
+
+        {/* STEP 2C: RESET PASSWORD */}
+        {step === 'reset-pw' && (
+          <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center text-xs text-amber-900 font-medium">Your password was reset by the administrator. Please create a new password below.</div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">New Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full pl-9 pr-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900 text-sm" placeholder="Min. 3 characters" autoFocus />
+              </div>
+            </div>
+            <button type="submit" disabled={loading || !password} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all">{loading ? 'Saving...' : 'Save Password & Enter'}</button>
+          </form>
+        )}
+
+        {/* STEP 3: ADMIN LOGIN */}
+        {step === 'admin' && (
+          <form onSubmit={handleAdminSubmit} className="space-y-4">
+            <div><label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Username</label><input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900" placeholder="Scott" autoFocus /></div>
+            <div><label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Password</label><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900" placeholder="Password" /></div>
+            <button type="submit" className="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl shadow-md">Admin Login</button>
+            <button type="button" onClick={resetForm} className="w-full text-xs text-blue-600 font-bold mt-2 hover:underline block text-center">← Back to Player Login</button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
