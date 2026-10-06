@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase, TournamentSettings, Team, Game } from '../lib/supabase';
-import { Settings, Save, Calendar, Edit2, Users, Trash2, AlertTriangle, RefreshCw, CheckCircle, Lock } from 'lucide-react';
+import { Settings, Save, Calendar, Edit2, Users, Trash2, AlertTriangle, RefreshCw, Trophy, CheckCircle, Lock } from 'lucide-react';
 
 interface AdminSettingsProps {
   isAdmin: boolean;
@@ -73,19 +73,26 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => uniqueGameMap.set(`${g.round}-${g.game_number}`, g));
       setGames(Array.from(uniqueGameMap.values()));
+
       setPlayers(playersRes.data || []);
     } catch (error) {
       console.error('Error loading admin data:', error);
+      setMessage('Error loading data');
     } finally {
       setLoading(false);
     }
   };
 
   const handleSaveSettings = async () => {
+    if (!isAdmin || !settings) {
+      setMessage('Only administrators can update settings');
+      return;
+    }
     setSaving(true);
     try {
-      await supabase.from('tournament_settings').update({ banner_year: bannerYear, deadline: new Date(deadline).toISOString() }).eq('id', settings?.id);
+      await supabase.from('tournament_settings').update({ banner_year: bannerYear, deadline: new Date(deadline).toISOString() }).eq('id', settings.id);
       setMessage('Settings saved successfully!');
+      await loadData();
     } catch (error) {
       setMessage('Error saving settings');
     } finally {
@@ -115,7 +122,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     try {
       const rankedTeams = teams.filter((t) => t.rank).sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       if (rankedTeams.length < 15) {
-        setMessage(`Requires 15 ranked teams. Only ${rankedTeams.length} teams assigned.`);
+        setMessage(`Requires 15 ranked teams. Only ${rankedTeams.length} assigned.`);
         setSaving(false);
         return;
       }
@@ -178,15 +185,39 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
   };
 
   const handleSaveTiebreaker = async () => {
+    if (!isAdmin || !settings) return;
     setSaving(true);
     try {
-      await supabase.from('tournament_settings').update({ tiebreaker_score: tiebreakerScore === '' ? null : tiebreakerScore }).eq('id', settings?.id);
+      await supabase.from('tournament_settings').update({ tiebreaker_score: tiebreakerScore === '' ? null : tiebreakerScore }).eq('id', settings.id);
       setMessage('Tiebreaker score saved successfully!');
       await loadData();
     } catch (error) {
       setMessage('Error saving tiebreaker score');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleAdmin = async (playerId: string, currentAdmin: boolean) => {
+    try {
+      await supabase.from('users').update({ is_admin: !currentAdmin }).eq('id', playerId);
+      setMessage(`Admin status updated.`);
+      await loadData();
+    } catch (error) {
+      setMessage(`Error updating admin status.`);
+    }
+  };
+
+  const handleDeletePlayer = async (playerId: string, playerName: string, isPlayerAdmin: boolean) => {
+    if (!confirm(`Are you sure you want to delete ${playerName}?`)) return;
+    try {
+      await supabase.from('picks').delete().eq('user_name', playerName);
+      await supabase.from('payments').delete().eq('user_name', playerName);
+      await supabase.from('users').delete().eq('id', playerId);
+      setMessage(`Player "${playerName}" deleted successfully.`);
+      await loadData();
+    } catch (error) {
+      setMessage(`Error deleting player.`);
     }
   };
 
@@ -208,33 +239,38 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     }
   };
 
+  // Physically removed the "Access Denied" return block. If isAdmin is false, it returns nothing safely.
   if (!isAdmin) return null;
+
+  if (loading) {
+    return <div className="flex justify-center items-center h-96 text-gray-600 font-semibold">Loading settings...</div>;
+  }
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto font-sans">
       <div className="flex gap-2 mb-6 flex-wrap">
-        <button onClick={() => setActiveTab('settings')} className="px-5 py-2 rounded-lg font-bold bg-blue-600 text-white shadow">Settings</button>
-        <button onClick={() => setActiveTab('teams')} className="px-5 py-2 rounded-lg font-bold bg-blue-600 text-white shadow">Teams</button>
-        <button onClick={() => setActiveTab('games')} className="px-5 py-2 rounded-lg font-bold bg-blue-600 text-white shadow">Games</button>
-        <button onClick={() => setActiveTab('players')} className="px-5 py-2 rounded-lg font-bold bg-blue-600 text-white shadow">Players</button>
-        <button onClick={() => setActiveTab('reset')} className="px-5 py-2 rounded-lg font-bold bg-red-600 text-white shadow">Reset</button>
+        <button onClick={() => setActiveTab('settings')} className={`px-5 py-2 rounded-lg font-bold text-sm ${activeTab === 'settings' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800'}`}>Settings</button>
+        <button onClick={() => setActiveTab('teams')} className={`px-5 py-2 rounded-lg font-bold text-sm ${activeTab === 'teams' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800'}`}>Teams</button>
+        <button onClick={() => setActiveTab('games')} className={`px-5 py-2 rounded-lg font-bold text-sm ${activeTab === 'games' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800'}`}>Games</button>
+        <button onClick={() => setActiveTab('players')} className={`px-5 py-2 rounded-lg font-bold text-sm ${activeTab === 'players' ? 'bg-blue-600 text-white shadow' : 'bg-gray-200 text-gray-800'}`}>Players</button>
+        <button onClick={() => setActiveTab('reset')} className={`px-5 py-2 rounded-lg font-bold text-sm ${activeTab === 'reset' ? 'bg-red-600 text-white shadow' : 'bg-gray-200 text-gray-800'}`}>Reset</button>
       </div>
 
       {message && <div className="mb-6 p-4 rounded-lg font-semibold bg-green-50 text-green-800 border border-green-300">{message}</div>}
 
       {activeTab === 'settings' && (
         <div className="bg-white rounded-xl shadow-md p-6 space-y-6 text-gray-900">
-          <div><label className="block text-sm font-bold text-gray-700 mb-2">Tournament Year</label><input type="text" value={bannerYear} onChange={(e) => setBannerYear(e.target.value)} className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg" /></div>
-          <div><label className="block text-sm font-bold text-gray-700 mb-2">Deadline</label><input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg" /></div>
+          <div><label className="block text-sm font-bold mb-2">Tournament Year</label><input type="text" value={bannerYear} onChange={(e) => setBannerYear(e.target.value)} className="w-full px-4 py-2 border-2 rounded-lg" /></div>
+          <div><label className="block text-sm font-bold mb-2">Deadline</label><input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-4 py-2 border-2 rounded-lg" /></div>
           <button onClick={handleSaveSettings} className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg">Save Settings</button>
         </div>
       )}
 
       {activeTab === 'teams' && (
         <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
-          <div className="flex gap-3 flex-wrap mb-4">
-            <button onClick={handleSaveAllRanks} className="flex-1 font-bold py-3 px-6 rounded-lg bg-blue-600 text-white">Save All Seeds</button>
-            <button onClick={handleGenerateBracket} className="flex-1 font-bold py-3 px-6 rounded-lg bg-green-600 text-white">Generate 14-Game Bracket</button>
+          <div className="flex gap-3 mb-4">
+            <button onClick={handleSaveAllRanks} className="flex-1 font-bold py-3 bg-blue-600 text-white rounded-lg">Save All Seeds</button>
+            <button onClick={handleGenerateBracket} className="flex-1 font-bold py-3 bg-green-600 text-white rounded-lg">Generate 14-Game Bracket</button>
           </div>
           <table className="w-full border-collapse">
             <tbody>
@@ -242,7 +278,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
                 <tr key={team.id} className="border-b">
                   <td className="px-4 py-2 font-bold">{team.name}</td>
                   <td className="px-4 py-2">
-                    <select value={bulkRanks[team.id] ?? ''} onChange={(e) => setBulkRanks({ ...bulkRanks, [team.id]: parseInt(e.target.value) || '' })} className="px-2 py-1 border rounded">
+                    <select value={bulkRanks[team.id] ?? ''} onChange={(e) => setBulkRanks({ ...bulkRanks, [team.id]: parseInt(e.target.value) || '' })} className="px-2 py-1 border rounded font-bold">
                       <option value="">-</option>
                       {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
@@ -267,18 +303,18 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
                 </div>
                 {editingGameId === game.id ? (
                   <div className="flex gap-2">
-                    <select value={editingWinner} onChange={(e) => setEditingWinner(e.target.value)} className="w-full border p-2 rounded"><option value="">TBD</option>{t1 && <option value={t1.id}>{t1.name}</option>}{t2 && <option value={t2.id}>{t2.name}</option>}</select>
-                    <button onClick={() => handleSaveWinner(game)} className="px-4 py-2 bg-green-600 text-white rounded">Save</button>
+                    <select value={editingWinner} onChange={(e) => setEditingWinner(e.target.value)} className="w-full border-2 p-2 rounded-lg font-bold"><option value="">TBD</option>{t1 && <option value={t1.id}>{t1.name}</option>}{t2 && <option value={t2.id}>{t2.name}</option>}</select>
+                    <button onClick={() => handleSaveWinner(game)} className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">Save</button>
                   </div>
                 ) : (
-                  <div className="flex justify-between px-4 py-2 bg-gray-50 rounded"><span>{t1?.name || 'TBD'}</span><span>VS</span><span>{t2?.name || 'TBD'}</span></div>
+                  <div className="flex justify-between px-4 py-2 bg-gray-50 rounded-lg font-bold"><span>{t1?.name || 'TBD'}</span><span>VS</span><span>{t2?.name || 'TBD'}</span></div>
                 )}
               </div>
             );
           })}
           <div className="mt-8 border-2 border-yellow-300 rounded-xl p-5 bg-yellow-50">
             <h4 className="font-bold mb-2">Final Tiebreaker Score</h4>
-            <div className="flex gap-2"><input type="number" value={tiebreakerScore} onChange={(e) => setTiebreakerScore(parseInt(e.target.value) || '')} className="border p-2 rounded" /><button onClick={handleSaveTiebreaker} className="bg-blue-600 text-white px-4 rounded">Save</button></div>
+            <div className="flex gap-2"><input type="number" value={tiebreakerScore} onChange={(e) => setTiebreakerScore(parseInt(e.target.value) || '')} className="border-2 p-2 rounded-lg font-bold flex-1" /><button onClick={handleSaveTiebreaker} className="bg-blue-600 text-white px-4 rounded-lg font-bold">Save</button></div>
           </div>
         </div>
       )}
@@ -286,11 +322,11 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
       {activeTab === 'players' && (
         <div className="bg-white rounded-xl shadow-md p-6 text-gray-900">
           {players.map((p) => (
-            <div key={p.id} className="flex justify-between p-2 border-b">
+            <div key={p.id} className="flex justify-between p-3 border-b items-center">
               <span className="font-bold">{p.display_name}</span>
               <div className="flex gap-2">
-                <button onClick={async () => { await supabase.from('users').update({ password: null }).eq('display_name', p.display_name); setMessage('Password Reset'); }} className="bg-amber-100 px-2 py-1 rounded text-xs font-bold text-amber-800">Reset PW</button>
-                <button onClick={() => handleDeletePlayer(p.id, p.display_name, p.is_admin)} className="bg-red-100 px-2 py-1 rounded text-xs font-bold text-red-800">Delete</button>
+                <button onClick={async () => { await supabase.from('users').update({ password: null }).eq('display_name', p.display_name); setMessage('Password Reset'); }} className="bg-amber-100 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-800">Reset PW</button>
+                <button onClick={() => handleDeletePlayer(p.id, p.display_name, p.is_admin)} className="bg-red-100 px-3 py-1.5 rounded-lg text-xs font-bold text-red-800">Delete</button>
               </div>
             </div>
           ))}
@@ -299,7 +335,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
 
       {activeTab === 'reset' && (
         <div className="bg-white rounded-xl shadow-md p-6">
-          {!confirmReset ? <button onClick={() => setConfirmReset(true)} className="w-full bg-red-600 text-white font-bold py-3 rounded">Reset Tournament Data</button> : <button onClick={handleResetTournament} className="w-full bg-red-800 text-white font-bold py-3 rounded">Confirm Delete Everything</button>}
+          {!confirmReset ? <button onClick={() => setConfirmReset(true)} className="w-full bg-red-600 text-white font-bold py-3 rounded-lg">Reset Tournament Data</button> : <button onClick={handleResetTournament} className="w-full bg-red-800 text-white font-bold py-3 rounded-lg">Confirm Delete Everything</button>}
         </div>
       )}
     </div>
