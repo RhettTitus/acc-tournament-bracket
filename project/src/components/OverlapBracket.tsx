@@ -647,4 +647,37 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
             <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
             
-            <foreignObject x={1
+            <foreignObject x={1070} y={497} width={150} height={28}>
+              {champ1 && champ2 && champ1.id === champ2.id ? (
+                <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-green-950 bg-green-100 rounded">
+                  <span className="truncate"><span className="font-extrabold mr-1">#{champ1.rank}</span><span>{champ1.name}</span></span>
+                  <span className="text-[10px] font-black bg-green-600 text-white px-1.5 py-0.2 rounded ml-1">#1 & #2</span>
+                </div>
+              ) : (champ1 || champ2) ? (
+                <>
+                  {champ1 && (
+                    <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-blue-900 bg-blue-50 rounded border-b border-blue-200">
+                      <span className="truncate"><span className="font-extrabold mr-1">#{champ1.rank}</span><span>{champ1.name}</span></span>
+                      <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.2 rounded ml-1">#1</span>
+                    </div>
+                  )}
+                  {champ2 && (
+                    <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-orange-900 bg-orange-50 rounded mt-[2px]">
+                      <span className="truncate"><span className="font-extrabold mr-1">#{champ2.rank}</span><span>{champ2.name}</span></span>
+                      <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.2 rounded ml-1">#2</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="w-full h-full flex items-center px-1 text-xs text-gray-400 italic">—</div>
+              )}
+            </foreignObject>
+
+            <text x={1145} y={550} textAnchor="middle" fill="#0038b8" fontSize="15" fontWeight="900" letterSpacing="0.5">ACC CHAMPION</text>
+          </svg>
+        </div>
+      </div>
+
+    </div>
+  );
+}
