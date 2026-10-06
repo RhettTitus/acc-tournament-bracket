@@ -38,18 +38,18 @@ export default function Bracket({
     try {
       const cleanName = userName.trim();
 
-      // Fetch games, teams, user submission status, and picks in parallel
+      // 1. Fetch games, teams, user status, and picks in parallel
       const [gamesRes, teamsRes, userRes, picksRes] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
         supabase.from('teams').select('*'),
-        supabase.from('users').select('tiebreaker_score, bracket_submitted').eq('display_name', cleanName).maybeSingle(),
+        supabase.from('users').select('id, tiebreaker_score, bracket_submitted').eq('display_name', cleanName).maybeSingle(),
         supabase.from('picks').select('game_id, picked_team_id').eq('user_name', cleanName),
       ]);
 
       if (gamesRes.error) throw gamesRes.error;
       if (teamsRes.error) throw teamsRes.error;
 
-      // Deduplicate to strictly 14 unique tournament games
+      // Deduplicate to strictly 14 tournament games
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => {
         const key = `${g.round}-${g.game_number}`;
@@ -59,21 +59,29 @@ export default function Bracket({
       });
       setGames(Array.from(uniqueGameMap.values()));
 
-      // Sort teams by rank
+      // Sort teams strictly by rank
       const loadedTeams = teamsRes.data || [];
       loadedTeams.sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       setTeams(loadedTeams);
 
-      // Populate picks Map
+      // Populate picks
       const picksMap = new Map<string, string>();
       (picksRes.data || []).forEach((pick) => {
         picksMap.set(pick.game_id, pick.picked_team_id);
       });
       setPicks(picksMap);
 
-      if (userRes.data) {
+      // Ensure user row is present in `users` table
+      if (userRes.data?.id) {
         setTiebreaker(userRes.data.tiebreaker_score ?? '');
         setBracketSubmitted(userRes.data.bracket_submitted ?? false);
+      } else {
+        // Auto-create user record in database if missing
+        await supabase.from('users').insert({
+          display_name: cleanName,
+          is_admin: cleanName.toLowerCase() === 'scott',
+          bracket_submitted: false,
+        });
       }
     } catch (error) {
       console.error('Error loading bracket data:', error);
@@ -114,7 +122,7 @@ export default function Bracket({
       return;
     }
 
-    // Update in-memory state immediately so UI updates instantly
+    // Immediately update UI
     const newPicks = new Map(picks);
     newPicks.set(gameId, teamId);
     setPicks(newPicks);
@@ -143,7 +151,7 @@ export default function Bracket({
         });
       }
     } catch (error) {
-      console.warn('Pick save error:', error);
+      console.warn('Pick save warning:', error);
     }
   };
 
@@ -158,11 +166,11 @@ export default function Bracket({
         .update({ tiebreaker_score: value === '' ? null : Number(value) })
         .eq('display_name', cleanName);
     } catch (error) {
-      console.warn('Tiebreaker update error:', error);
+      console.warn('Tiebreaker save warning:', error);
     }
   };
 
-  // FULL SUBMIT: Saves all 14 picks, tiebreaker score, and submission state to database
+  // FULL SUBMIT: Saves user record first, then batch saves all 14 picks
   const handleSubmitBracket = async () => {
     if (isLocked && !isAdmin) {
       setSubmitMessage({ type: 'error', text: 'Deadline has passed. Cannot submit bracket.' });
@@ -185,7 +193,7 @@ export default function Bracket({
       return;
     }
 
-    if (tiebreaker === '') {
+    if (tiebreaker === '' || tiebreaker === null || Number(tiebreaker) <= 0) {
       setSubmitMessage({ type: 'error', text: 'Please enter a tiebreaker final score before submitting.' });
       return;
     }
@@ -193,10 +201,34 @@ export default function Bracket({
     setSubmitting(true);
     setSubmitMessage(null);
 
-    try {
-      const cleanName = userName.trim();
+    const cleanName = userName.trim();
 
-      // 1. Delete old picks for this user and insert the complete batch of 14 picks
+    try {
+      // 1. Ensure user exists in `users` and update submission status FIRST
+      const { data: existingUser } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', cleanName)
+        .maybeSingle();
+
+      if (existingUser?.id) {
+        await supabase
+          .from('users')
+          .update({
+            bracket_submitted: true,
+            tiebreaker_score: Number(tiebreaker),
+          })
+          .eq('id', existingUser.id);
+      } else {
+        await supabase.from('users').insert({
+          display_name: cleanName,
+          bracket_submitted: true,
+          tiebreaker_score: Number(tiebreaker),
+          is_admin: cleanName.toLowerCase() === 'scott',
+        });
+      }
+
+      // 2. Delete old picks and batch-insert all 14 picks
       await supabase.from('picks').delete().eq('user_name', cleanName);
 
       const allPickRows = Array.from(picks.entries()).map(([gId, tId]) => ({
@@ -205,50 +237,18 @@ export default function Bracket({
         picked_team_id: tId,
       }));
 
-      const { error: picksInsertErr } = await supabase.from('picks').insert(allPickRows);
-      if (picksInsertErr) throw picksInsertErr;
-
-      // 2. Ensure user record exists and update submission status in `users`
-      const { data: existingUser } = await supabase
-        .from('users')
-        .select('id')
-        .eq('display_name', cleanName)
-        .maybeSingle();
-
-      if (existingUser?.id) {
-        const { error: userUpdateErr } = await supabase
-          .from('users')
-          .update({
-            bracket_submitted: true,
-            tiebreaker_score: Number(tiebreaker),
-          })
-          .eq('id', existingUser.id);
-
-        if (userUpdateErr) throw userUpdateErr;
-      } else {
-        const { error: userInsertErr } = await supabase.from('users').insert({
-          display_name: cleanName,
-          bracket_submitted: true,
-          tiebreaker_score: Number(tiebreaker),
-          is_admin: cleanName.toLowerCase() === 'scott',
-        });
-
-        if (userInsertErr) throw userInsertErr;
-      }
+      const { error: picksErr } = await supabase.from('picks').insert(allPickRows);
+      if (picksErr) throw picksErr;
 
       // 3. Ensure payment record exists
-      const { data: existingPayment } = await supabase
+      const { data: existPay } = await supabase
         .from('payments')
         .select('id')
         .eq('user_name', cleanName)
         .maybeSingle();
 
-      if (!existingPayment?.id) {
-        await supabase.from('payments').insert({
-          user_name: cleanName,
-          amount: 5.0,
-          paid: false,
-        });
+      if (!existPay?.id) {
+        await supabase.from('payments').insert({ user_name: cleanName, amount: 5.0, paid: false });
       }
 
       setBracketSubmitted(true);
@@ -289,7 +289,7 @@ export default function Bracket({
     );
   }
 
-  // 14 Tournament Games
+  // Exact 14 Tournament Games
   const r1g1 = getGameByRoundAndNumber(1, 1);
   const r1g2 = getGameByRoundAndNumber(1, 2);
   const r1g3 = getGameByRoundAndNumber(1, 3);
@@ -573,4 +573,286 @@ export default function Bracket({
             {/* ================= COLUMN 2: SECOND ROUND ================= */}
             <SvgTeamSlot
               x={colX[1]}
-              y=
+              y={130}
+              team={winnerR1G1}
+              gameId={r2g1?.id}
+              isSelected={winnerR2G1?.id === winnerR1G1?.id && !!winnerR1G1}
+            />
+            <SvgTeamSlot
+              x={colX[1]}
+              y={250}
+              team={seed7}
+              gameId={r2g1?.id}
+              isSelected={winnerR2G1?.rank === 7}
+            />
+            {renderConnector(colX[1], 130, 250, colX[2])}
+
+            <SvgTeamSlot
+              x={colX[1]}
+              y={410}
+              team={winnerR1G2}
+              gameId={r2g2?.id}
+              isSelected={winnerR2G2?.id === winnerR1G2?.id && !!winnerR1G2}
+            />
+            <SvgTeamSlot
+              x={colX[1]}
+              y={530}
+              team={seed6}
+              gameId={r2g2?.id}
+              isSelected={winnerR2G2?.rank === 6}
+            />
+            {renderConnector(colX[1], 410, 530, colX[2])}
+
+            <SvgTeamSlot
+              x={colX[1]}
+              y={660}
+              team={seed8}
+              gameId={r2g3?.id}
+              isSelected={winnerR2G3?.rank === 8}
+            />
+            <SvgTeamSlot
+              x={colX[1]}
+              y={780}
+              team={seed9}
+              gameId={r2g3?.id}
+              isSelected={winnerR2G3?.rank === 9}
+            />
+            {renderConnector(colX[1], 660, 780, colX[2])}
+
+            <SvgTeamSlot
+              x={colX[1]}
+              y={920}
+              team={winnerR1G3}
+              gameId={r2g4?.id}
+              isSelected={winnerR2G4?.id === winnerR1G3?.id && !!winnerR1G3}
+            />
+            <SvgTeamSlot
+              x={colX[1]}
+              y={1040}
+              team={seed5}
+              gameId={r2g4?.id}
+              isSelected={winnerR2G4?.rank === 5}
+            />
+            {renderConnector(colX[1], 920, 1040, colX[2])}
+
+            {/* ================= COLUMN 3: QUARTERFINALS ================= */}
+            <SvgTeamSlot
+              x={colX[2]}
+              y={60}
+              team={seed2}
+              gameId={r3g1?.id}
+              isSelected={winnerR3G1?.rank === 2}
+            />
+            <SvgTeamSlot
+              x={colX[2]}
+              y={190}
+              team={winnerR2G1}
+              gameId={r3g1?.id}
+              isSelected={winnerR3G1?.id === winnerR2G1?.id && !!winnerR2G1}
+            />
+            {renderConnector(colX[2], 60, 190, colX[3])}
+
+            <SvgTeamSlot
+              x={colX[2]}
+              y={340}
+              team={seed3}
+              gameId={r3g2?.id}
+              isSelected={winnerR3G2?.rank === 3}
+            />
+            <SvgTeamSlot
+              x={colX[2]}
+              y={470}
+              team={winnerR2G2}
+              gameId={r3g2?.id}
+              isSelected={winnerR3G2?.id === winnerR2G2?.id && !!winnerR2G2}
+            />
+            {renderConnector(colX[2], 340, 470, colX[3])}
+
+            <SvgTeamSlot
+              x={colX[2]}
+              y={590}
+              team={seed1}
+              gameId={r3g3?.id}
+              isSelected={winnerR3G3?.rank === 1}
+            />
+            <SvgTeamSlot
+              x={colX[2]}
+              y={720}
+              team={winnerR2G3}
+              gameId={r3g3?.id}
+              isSelected={winnerR3G3?.id === winnerR2G3?.id && !!winnerR2G3}
+            />
+            {renderConnector(colX[2], 590, 720, colX[3])}
+
+            <SvgTeamSlot
+              x={colX[2]}
+              y={850}
+              team={seed4}
+              gameId={r3g4?.id}
+              isSelected={winnerR3G4?.rank === 4}
+            />
+            <SvgTeamSlot
+              x={colX[2]}
+              y={980}
+              team={winnerR2G4}
+              gameId={r3g4?.id}
+              isSelected={winnerR3G4?.id === winnerR2G4?.id && !!winnerR2G4}
+            />
+            {renderConnector(colX[2], 850, 980, colX[3])}
+
+            {/* ================= COLUMN 4: SEMIFINALS ================= */}
+            <SvgTeamSlot
+              x={colX[3]}
+              y={125}
+              team={winnerR3G1}
+              gameId={r4g1?.id}
+              isSelected={winnerR4G1?.id === winnerR3G1?.id && !!winnerR3G1}
+            />
+            <SvgTeamSlot
+              x={colX[3]}
+              y={405}
+              team={winnerR3G2}
+              gameId={r4g1?.id}
+              isSelected={winnerR4G1?.id === winnerR3G2?.id && !!winnerR3G2}
+            />
+            {renderConnector(colX[3], 125, 405, colX[4])}
+
+            <SvgTeamSlot
+              x={colX[3]}
+              y={655}
+              team={winnerR3G3}
+              gameId={r4g2?.id}
+              isSelected={winnerR4G2?.id === winnerR3G3?.id && !!winnerR3G3}
+            />
+            <SvgTeamSlot
+              x={colX[3]}
+              y={915}
+              team={winnerR3G4}
+              gameId={r4g2?.id}
+              isSelected={winnerR4G2?.id === winnerR3G4?.id && !!winnerR3G4}
+            />
+            {renderConnector(colX[3], 655, 915, colX[4])}
+
+            {/* ================= COLUMN 5: CHAMPIONSHIP ================= */}
+            <SvgTeamSlot
+              x={colX[4]}
+              y={265}
+              team={winnerR4G1}
+              gameId={r5g1?.id}
+              isSelected={champion?.id === winnerR4G1?.id && !!winnerR4G1}
+            />
+            <SvgTeamSlot
+              x={colX[4]}
+              y={785}
+              team={winnerR4G2}
+              gameId={r5g1?.id}
+              isSelected={champion?.id === winnerR4G2?.id && !!winnerR4G2}
+            />
+            {renderConnector(colX[4], 265, 785, 1070)}
+
+            <text
+              x={colX[4] + 80}
+              y={510}
+              textAnchor="middle"
+              fill="#0038b8"
+              fontSize="16"
+              fontWeight="900"
+              letterSpacing="1"
+            >
+              CHAMPIONSHIP
+            </text>
+
+            <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
+            
+            <foreignObject x={1070} y={495} width={150} height={28}>
+              <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
+                {champion ? (
+                  <span className="truncate">
+                    <span className="font-extrabold mr-1">#{champion.rank}</span>
+                    <span>{champion.name}</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-300 italic text-xs">--</span>
+                )}
+              </div>
+            </foreignObject>
+
+            <text
+              x={1145}
+              y={550}
+              textAnchor="middle"
+              fill="#0038b8"
+              fontSize="15"
+              fontWeight="900"
+              letterSpacing="0.5"
+            >
+              ACC CHAMPION
+            </text>
+          </svg>
+        </div>
+      </div>
+
+      {/* 3. Tiebreaker & Submission Controls */}
+      <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex-1 w-full">
+          <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
+            Championship Game Total Points Tiebreaker:
+          </label>
+          <input
+            type="number"
+            value={tiebreaker}
+            onChange={(e) => handleTiebreakerChange(e.target.value === '' ? '' : parseInt(e.target.value))}
+            disabled={(isLocked && !isAdmin) || bracketSubmitted}
+            className="w-full sm:w-64 px-3 py-1.5 border-2 border-blue-900 rounded-lg focus:ring-2 focus:ring-orange-500 disabled:opacity-50 font-bold text-sm bg-[#0a1b3f] text-white"
+            placeholder="e.g. 145"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <button
+            onClick={handleSubmitBracket}
+            disabled={(isLocked && !isAdmin) || bracketSubmitted || submitting}
+            className={`px-5 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              bracketSubmitted
+                ? 'bg-green-700 text-white cursor-default opacity-80'
+                : 'bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed'
+            }`}
+          >
+            {bracketSubmitted ? 'Submitted' : submitting ? 'Submitting...' : 'Submit Bracket'}
+          </button>
+          <button
+            onClick={handleUnsubmitBracket}
+            disabled={(!isAdmin && isLocked) || !bracketSubmitted || submitting}
+            className={`px-4 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap shadow font-['Barlow_Condensed'] ${
+              !bracketSubmitted || (!isAdmin && isLocked)
+                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                : 'bg-amber-600 text-white hover:bg-amber-500'
+            }`}
+          >
+            Change Picks
+          </button>
+        </div>
+      </div>
+
+      {/* 4. Tiebreaker Rules Box */}
+      <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 text-xs text-blue-200">
+        <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
+          <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
+          Tiebreaker Rules
+        </h4>
+        <ol className="space-y-1.5 list-decimal list-inside font-medium leading-relaxed text-slate-300 pl-1">
+          <li>
+            If a player's tiebreaker score <strong className="text-white">exactly matches</strong> the actual score, that player wins. If two or more players <strong className="text-white">both guess the exact score</strong>, they split the pot equally.
+          </li>
+          <li>
+            If no player has an exact match, the winner is the player whose tiebreaker score is <strong className="text-white">closest to the actual score</strong> (whether higher or lower).
+          </li>
+          <li>
+            If two or more players tie with the same closest tiebreaker score, the pot will be <strong className="text-white">split equally</strong> among those players.
+          </li>
+        </ol>
+      </div>
+
+    </div>
+  );
+}
