@@ -9,11 +9,7 @@ interface OverlapBracketProps {
 }
 
 const roundLabels: Record<number, string> = {
-  1: 'First Round',
-  2: 'Second Round',
-  3: 'Quarterfinals',
-  4: 'Semifinals',
-  5: 'Championship',
+  1: 'First Round', 2: 'Second Round', 3: 'Quarterfinals', 4: 'Semifinals', 5: 'Championship',
 };
 
 export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBracketProps) {
@@ -50,7 +46,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const handleRefresh = async () => {
     setIsRefreshing(true);
     await fetchData();
-    setTimeout(() => setIsRefreshing(false), 500); // short delay to show the spin animation
+    setTimeout(() => setIsRefreshing(false), 500);
   };
 
   const fetchData = async () => {
@@ -103,18 +99,9 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
     }
   };
 
-  const getTeamById = (id: string | undefined): Team | null => {
-    if (!id) return null;
-    return teams.find((t) => t.id === id) || null;
-  };
-
-  const getTeamByRank = (rankNum: number): Team | null => {
-    return teams.find((t) => Number(t.rank) === Number(rankNum)) || null;
-  };
-
-  const getGame = (round: number, gameNumber: number): Game | undefined => {
-    return games.find((g) => g.round === round && g.game_number === gameNumber);
-  };
+  const getTeamById = (id: string | undefined): Team | null => teams.find((t) => t.id === id) || null;
+  const getTeamByRank = (rankNum: number): Team | null => teams.find((t) => Number(t.rank) === Number(rankNum)) || null;
+  const getGame = (round: number, gameNumber: number): Game | undefined => games.find((g) => g.round === round && g.game_number === gameNumber);
 
   if (loading && games.length === 0) {
     return (
@@ -142,20 +129,16 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const w1_r1g1 = getTeamById(r1g1 ? picks1.get(r1g1.id) : undefined); const w2_r1g1 = getTeamById(r1g1 ? picks2.get(r1g1.id) : undefined);
   const w1_r1g2 = getTeamById(r1g2 ? picks1.get(r1g2.id) : undefined); const w2_r1g2 = getTeamById(r1g2 ? picks2.get(r1g2.id) : undefined);
   const w1_r1g3 = getTeamById(r1g3 ? picks1.get(r1g3.id) : undefined); const w2_r1g3 = getTeamById(r1g3 ? picks2.get(r1g3.id) : undefined);
-  
   const w1_r2g1 = getTeamById(r2g1 ? picks1.get(r2g1.id) : undefined); const w2_r2g1 = getTeamById(r2g1 ? picks2.get(r2g1.id) : undefined);
   const w1_r2g2 = getTeamById(r2g2 ? picks1.get(r2g2.id) : undefined); const w2_r2g2 = getTeamById(r2g2 ? picks2.get(r2g2.id) : undefined);
   const w1_r2g3 = getTeamById(r2g3 ? picks1.get(r2g3.id) : undefined); const w2_r2g3 = getTeamById(r2g3 ? picks2.get(r2g3.id) : undefined);
   const w1_r2g4 = getTeamById(r2g4 ? picks1.get(r2g4.id) : undefined); const w2_r2g4 = getTeamById(r2g4 ? picks2.get(r2g4.id) : undefined);
-
   const w1_r3g1 = getTeamById(r3g1 ? picks1.get(r3g1.id) : undefined); const w2_r3g1 = getTeamById(r3g1 ? picks2.get(r3g1.id) : undefined);
   const w1_r3g2 = getTeamById(r3g2 ? picks1.get(r3g2.id) : undefined); const w2_r3g2 = getTeamById(r3g2 ? picks2.get(r3g2.id) : undefined);
   const w1_r3g3 = getTeamById(r3g3 ? picks1.get(r3g3.id) : undefined); const w2_r3g3 = getTeamById(r3g3 ? picks2.get(r3g3.id) : undefined);
   const w1_r3g4 = getTeamById(r3g4 ? picks1.get(r3g4.id) : undefined); const w2_r3g4 = getTeamById(r3g4 ? picks2.get(r3g4.id) : undefined);
-
   const w1_r4g1 = getTeamById(r4g1 ? picks1.get(r4g1.id) : undefined); const w2_r4g1 = getTeamById(r4g1 ? picks2.get(r4g1.id) : undefined);
   const w1_r4g2 = getTeamById(r4g2 ? picks1.get(r4g2.id) : undefined); const w2_r4g2 = getTeamById(r4g2 ? picks2.get(r4g2.id) : undefined);
-
   const champ1 = getTeamById(r5g1 ? picks1.get(r5g1.id) : undefined); const champ2 = getTeamById(r5g1 ? picks2.get(r5g1.id) : undefined);
 
   let totalCompared = 0;
@@ -183,16 +166,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
   const OverlapTeamSlot = ({ x, y, team1, team2, fixedTeam }: { x: number; y: number; team1?: Team | null; team2?: Team | null; fixedTeam?: Team | null; }) => {
     if (fixedTeam) {
-      const p1Selected = picks1.get(r1g1?.id || '') === fixedTeam.id || picks1.get(r1g2?.id || '') === fixedTeam.id || picks1.get(r1g3?.id || '') === fixedTeam.id || picks1.get(r2g1?.id || '') === fixedTeam.id || picks1.get(r2g2?.id || '') === fixedTeam.id || picks1.get(r2g3?.id || '') === fixedTeam.id || picks1.get(r2g4?.id || '') === fixedTeam.id || picks1.get(r3g1?.id || '') === fixedTeam.id || picks1.get(r3g2?.id || '') === fixedTeam.id || picks1.get(r3g3?.id || '') === fixedTeam.id || picks1.get(r3g4?.id || '') === fixedTeam.id || picks1.get(r4g1?.id || '') === fixedTeam.id || picks1.get(r4g2?.id || '') === fixedTeam.id || picks1.get(r5g1?.id || '') === fixedTeam.id; // Just a visual trick to verify picking state generally. Real verification is below.
-      
-      // Let's use a simpler determination for round 1 fixed teams
-      let bothSelected = false;
-      let p1Sel = false;
-      let p2Sel = false;
-      
-      // We don't actually need to show selection badges on the starting fixed nodes 
-      // because they are the baseline teams. But if we want them, we can leave the styling.
-
       return (
         <g>
           <line x1={x} y1={y} x2={x + slotW} y2={y} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
@@ -216,7 +189,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
           <foreignObject x={x} y={y - 28} width={slotW} height={28}>
             <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase tracking-tight rounded bg-green-100 text-green-950 select-none border border-green-300">
               <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
-              <span className="text-[10px] font-black bg-green-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-sm flex-shrink-0">#1 & #2</span>
+              <span className="text-[10px] font-black bg-green-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#1 & #2</span>
             </div>
           </foreignObject>
         ) : (t1 || t2) ? (
@@ -225,7 +198,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               <foreignObject x={x} y={y - 28} width={slotW} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase tracking-tight rounded bg-blue-50 text-blue-900 select-none border border-blue-200">
                   <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
-                  <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-sm flex-shrink-0">#1</span>
+                  <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#1</span>
                 </div>
               </foreignObject>
             )}
@@ -233,7 +206,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               <foreignObject x={x} y={y} width={slotW} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase tracking-tight rounded bg-orange-50 text-orange-950 select-none mt-[2px] border border-orange-200">
                   <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t2.rank || t2.seed}</span><span>{t2.name}</span></span>
-                  <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-sm flex-shrink-0">#2</span>
+                  <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#2</span>
                 </div>
               </foreignObject>
             )}
@@ -261,68 +234,50 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   };
 
   return (
-    <div id="overlap-bracket" className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10">
+    <div id="overlap-bracket" style={{ pageBreakAfter: 'always' }} className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10 print:m-0 print:p-0 print:border-0 print:shadow-none">
       
-      {/* 1. Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-6 border-b border-blue-900/80">
+      <style type="text/css" media="print">
+        {`
+          @page { size: landscape; margin: 0.5in; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          header, nav, footer { display: none !important; }
+        `}
+      </style>
+
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-6 border-b border-blue-900/80 print:hidden">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 flex-shrink-0">
             <Scale className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight font-['Barlow_Condensed']">
-                OVERLAP BRACKET COMPARISON
-              </h2>
-              <span className="text-xs font-black bg-orange-500 text-white px-2.5 py-0.5 rounded-full uppercase print:hidden">
-                Bracket #1 vs. #2
-              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight font-['Barlow_Condensed']">OVERLAP BRACKET COMPARISON</h2>
+              <span className="text-xs font-black bg-orange-500 text-white px-2.5 py-0.5 rounded-full uppercase">Bracket #1 vs. #2</span>
             </div>
-            <p className="text-xs text-blue-200 mt-0.5 print:hidden">
-              Side-by-side comparison matrix and unified tree showing matching picks and divergent hedges.
-            </p>
+            <p className="text-xs text-blue-200 mt-0.5">Side-by-side comparison matrix and unified tree showing matching picks and divergent hedges.</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 ml-auto mr-0 md:mr-4 print:hidden">
-          <button
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-800/80 hover:bg-blue-700 text-blue-100 border border-blue-600 rounded-lg text-xs font-bold transition-all shadow-sm"
-          >
+        <div className="flex items-center gap-3">
+          <button onClick={handleRefresh} disabled={isRefreshing} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-800/80 hover:bg-blue-700 text-blue-100 border border-blue-600 rounded-lg text-xs font-bold transition-all shadow-sm">
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} /> Run Bracket Comparison
           </button>
-          
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm"
-          >
+          <button onClick={() => window.print()} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm">
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
         </div>
 
-        {/* Agreement Rate Badge */}
-        <div className="bg-[#07132c] border border-blue-900/80 px-4 py-2 rounded-xl text-center flex-shrink-0 print:border-gray-300">
-          <div className="text-[11px] font-bold text-orange-300 uppercase tracking-wider font-['Barlow_Condensed']">
-            Agreement Rate
-          </div>
-          <div className="text-xl font-black text-white">
-            {agreementPct}% Match
-          </div>
-          <div className="text-[10px] text-blue-300">
-            {matchingCount} of {totalCompared} picks identical
-          </div>
+        <div className="bg-[#07132c] border border-blue-900/80 px-4 py-2 rounded-xl text-center flex-shrink-0">
+          <div className="text-[11px] font-bold text-orange-300 uppercase tracking-wider font-['Barlow_Condensed']">Agreement Rate</div>
+          <div className="text-xl font-black text-white">{agreementPct}% Match</div>
+          <div className="text-[10px] text-blue-300">{matchingCount} of {totalCompared} picks identical</div>
         </div>
       </div>
 
-      {/* 2. Side-by-Side Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 print:hidden">
         <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 shadow-inner">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-blue-400 font-['Barlow_Condensed'] flex items-center gap-1.5">
-              <span className="bg-blue-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#1</span>
-              Bracket #1 ({entry1})
-            </span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-blue-400 font-['Barlow_Condensed'] flex items-center gap-1.5"><span className="bg-blue-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#1</span>Bracket #1 ({entry1})</span>
             {user1Data.submitted ? <span className="text-[10px] font-bold bg-green-950 text-green-400 px-2 py-0.5 rounded border border-green-800">Submitted</span> : <span className="text-[10px] font-bold bg-amber-950 text-amber-400 px-2 py-0.5 rounded border border-amber-800">In Progress</span>}
           </div>
           <div className="flex items-center gap-2 mb-2">
@@ -333,10 +288,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         </div>
         <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 shadow-inner">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-400 font-['Barlow_Condensed'] flex items-center gap-1.5">
-              <span className="bg-orange-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#2</span>
-              Bracket #2 ({entry2})
-            </span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-400 font-['Barlow_Condensed'] flex items-center gap-1.5"><span className="bg-orange-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#2</span>Bracket #2 ({entry2})</span>
             {user2Data.submitted ? <span className="text-[10px] font-bold bg-green-950 text-green-400 px-2 py-0.5 rounded border border-green-800">Submitted</span> : <span className="text-[10px] font-bold bg-amber-950 text-amber-400 px-2 py-0.5 rounded border border-amber-800">In Progress</span>}
           </div>
           <div className="flex items-center gap-2 mb-2">
@@ -347,7 +299,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         </div>
       </div>
 
-      {/* 3. Divergent Games Table */}
       <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 mb-6 print:hidden">
         <div className="flex items-center justify-between mb-3">
           <span className="text-sm font-extrabold text-white uppercase tracking-wide font-['Barlow_Condensed'] flex items-center gap-2"><Layers className="w-4 h-4 text-orange-400" />Divergent Picks Comparison ({divergentRows.length} Differences)</span>
@@ -378,7 +329,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         )}
       </div>
 
-      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-0 print:shadow-none print:p-0">
+      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-0 print:shadow-none print:p-0 print:m-0 print:h-[85vh] print:flex print:items-center print:justify-center">
         <div className="flex items-center justify-between pb-3 mb-2 border-b border-gray-200 text-xs font-bold print:hidden">
           <span className="font-extrabold uppercase text-gray-700 font-['Barlow_Condensed']">Overlay Bracket Tree View</span>
           <div className="flex items-center gap-3">
@@ -387,8 +338,8 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             <span className="flex items-center gap-1 text-[11px]"><span className="bg-orange-600 text-white px-1.5 py-0.2 rounded text-[9.5px]">#2</span> Bracket #2 Only</span>
           </div>
         </div>
-        <div className="w-full min-w-[800px]">
-          <svg className="w-full h-auto block" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
+        <div className="w-full min-w-[800px] print:min-w-0 print:h-full print:w-full print:flex print:justify-center">
+          <svg className="w-full h-auto block print:max-h-full print:max-w-full" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
               <g key={idx}>
                 <rect x={colX[idx] + 5} y={10} width={150} height={28} rx={14} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
