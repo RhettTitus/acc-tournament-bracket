@@ -7,7 +7,7 @@ interface NameEntryProps {
   isLocked: boolean;
 }
 
-type Step = 'initial' | 'login' | 'create' | 'admin' | 'reset-pw';
+type Step = 'initial' | 'login' | 'create' | 'admin' | 'set-pw';
 
 export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
   const [step, setStep] = useState<Step>('initial');
@@ -56,7 +56,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setError('');
   };
 
-  // STEP 1: Check if the typed/tapped name is a new or returning user
+  // STEP 1: Check if the user is new, returning with password, or needs to create a password
   const handleInitialSubmit = async (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
     const cleanName = (typeof e === 'string' ? e : name).trim();
@@ -93,23 +93,27 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
       if (users && users.length > 0) {
         // RETURNING PLAYER
-        const userRecord = (users as any[]).find((u) => u.password !== undefined);
-        const storedPw = userRecord?.password;
+        // Find existing non-empty password
+        const userWithPw = (users as any[]).find(
+          (u) => u.password && typeof u.password === 'string' && u.password.trim().length > 0
+        );
+        const storedPw = userWithPw?.password;
 
-        if (storedPw === '') {
-          setStep('reset-pw');
-        } else if (storedPw && storedPw !== null) {
+        if (storedPw && storedPw.trim().length > 0) {
+          // Has password -> Ask for it
           setDbPassword(storedPw);
           setStep('login');
         } else {
-          onNameSubmit(cleanName, false, false);
+          // Player exists but has NO password (or was reset) -> Force password creation
+          setStep('set-pw');
         }
       } else {
+        // NEW PLAYER -> Registration (choose 1 or 2 brackets + password)
         setStep('create');
       }
     } catch (err) {
       console.error('Lookup error:', err);
-      onNameSubmit(cleanName, false, false);
+      setError('Could not verify account. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -127,7 +131,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT)
+  // STEP 2B: NEW USER REGISTRATION
   const handleCreateAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -176,14 +180,14 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       onNameSubmit(cleanName, true, false);
     } catch (err) {
       console.error('Account creation error:', err);
-      onNameSubmit(cleanName, true, false);
+      setError('Could not create account. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  // STEP 2C: RESET PASSWORD
-  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+  // STEP 2C: SET PASSWORD FOR EXISTING USER WITHOUT ONE
+  const handleSetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -248,8 +252,8 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               ? `Welcome back, ${name}!`
               : step === 'create'
               ? `New Player Registration: ${name}`
-              : step === 'reset-pw'
-              ? `Set New Password for ${name}`
+              : step === 'set-pw'
+              ? `Create Password for ${name}`
               : isLocked
               ? 'Select your name to view your bracket'
               : 'Enter or select your name to begin'}
@@ -373,7 +377,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* STEP 2B: NEW USER REGISTRATION */}
+        {/* STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT) */}
         {step === 'create' && (
           <form onSubmit={handleCreateAccountSubmit} className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
@@ -480,124 +484,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* STEP 2C: RESET PASSWORD */}
-        {step === 'reset-pw' && (
-          <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center text-xs text-amber-900 font-medium">
-              Your password was reset by the administrator. Please create a new password below.
-            </div>
-
-            {/* New Password */}
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                New Password <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-10 py-2.5 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900 text-sm"
-                  placeholder="Min. 3 characters"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* Confirm New Password */}
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                Confirm New Password <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-gray-900 text-sm"
-                  placeholder="Re-enter new password"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || !password || !confirmPassword}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? 'Saving...' : 'Save Password & Enter'}
-            </button>
-
-            <button
-              type="button"
-              onClick={resetForm}
-              className="w-full text-xs text-gray-500 font-bold text-center block hover:text-gray-700 pt-1"
-            >
-              ← Back to player list
-            </button>
-          </form>
-        )}
-
-        {/* STEP 3: ADMIN LOGIN */}
-        {step === 'admin' && (
-          <form onSubmit={handleAdminSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Username</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
-                placeholder="Scott"
-                autoFocus
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-bold text-gray-900"
-                placeholder="Password"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl shadow-md"
-            >
-              Admin Login
-            </button>
-            <button
-              type="button"
-              onClick={resetForm}
-              className="w-full text-xs text-blue-600 font-bold mt-2 hover:underline block text-center"
-            >
-              ← Back to Player Login
-            </button>
-          </form>
-        )}
-
-        {/* Entry fee info footer */}
-        <div className="mt-6 p-3.5 bg-blue-50 rounded-xl border border-blue-100 text-center">
-          <p className="text-xs text-blue-900 font-bold mb-0.5">Entry Fee: $5.00 per bracket</p>
-          <p className="text-[11px] text-blue-700">
-            Maximum 2 brackets per player. Submit your picks before the deadline!
-          </p>
-        </div>
-
-      </div>
-    </div>
-  );
-}
+        {/* STEP 2C: SET PASSWORD FOR EXISTING USER */}
+        {step === 'set-pw' && (
+          <form onSubmit={handleSetPasswordSubmit} className="space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-cente
