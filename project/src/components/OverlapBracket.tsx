@@ -139,6 +139,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const w1_r3g4 = getTeamById(r3g4 ? picks1.get(r3g4.id) : undefined); const w2_r3g4 = getTeamById(r3g4 ? picks2.get(r3g4.id) : undefined);
   const w1_r4g1 = getTeamById(r4g1 ? picks1.get(r4g1.id) : undefined); const w2_r4g1 = getTeamById(r4g1 ? picks2.get(r4g1.id) : undefined);
   const w1_r4g2 = getTeamById(r4g2 ? picks1.get(r4g2.id) : undefined); const w2_r4g2 = getTeamById(r4g2 ? picks2.get(r4g2.id) : undefined);
+
   const champ1 = getTeamById(r5g1 ? picks1.get(r5g1.id) : undefined); const champ2 = getTeamById(r5g1 ? picks2.get(r5g1.id) : undefined);
 
   let totalCompared = 0;
@@ -239,7 +240,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
       {/* Printer CSS Override */}
       <style type="text/css" media="print">
         {`
-          @page { size: landscape; margin: 0.2in; }
+          @page { size: landscape; margin: 0.5in; }
           html, body { background: white !important; color: black !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           header, nav, footer { display: none !important; }
         `}
@@ -264,6 +265,12 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
           <button onClick={() => window.print()} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm">
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
+        </div>
+
+        <div className="bg-[#07132c] border border-blue-900/80 px-4 py-2 rounded-xl text-center flex-shrink-0">
+          <div className="text-[11px] font-bold text-orange-300 uppercase tracking-wider font-['Barlow_Condensed']">Agreement Rate</div>
+          <div className="text-xl font-black text-white">{agreementPct}% Match</div>
+          <div className="text-[10px] text-blue-300">{matchingCount} of {totalCompared} picks identical</div>
         </div>
       </div>
 
@@ -311,8 +318,8 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   <tr key={row.gameNumber} className="bg-orange-950/20 hover:bg-orange-950/40 transition-colors">
                     <td className="py-2.5 px-3 font-bold text-white">Game {row.gameNumber}</td>
                     <td className="py-2.5 px-3 text-blue-200">{row.roundLabel}</td>
-                    <td className="py-2.5 px-3 font-bold text-white">{row.p1 ? <span><span className="text-blue-400 mr-1">#{row.p1.rank}</span>{row.p1.name}</span> : <span className="text-gray-500 italic">TBD</span>}</td>
-                    <td className="py-2.5 px-3 font-bold text-white">{row.p2 ? <span><span className="text-orange-400 mr-1">#{row.p2.rank}</span>{row.p2.name}</span> : <span className="text-gray-500 italic">TBD</span>}</td>
+                    <td className="py-2.5 px-3 font-bold text-white">{row.p1 ? <span><span className="text-blue-400 mr-1">#{row.p1.rank || row.p1.seed}</span>{row.p1.name}</span> : <span className="text-gray-500 italic">—</span>}</td>
+                    <td className="py-2.5 px-3 font-bold text-white">{row.p2 ? <span><span className="text-orange-400 mr-1">#{row.p2.rank || row.p2.seed}</span>{row.p2.name}</span> : <span className="text-gray-500 italic">—</span>}</td>
                     <td className="py-2.5 px-3 text-center"><span className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-400 bg-orange-950/60 px-2 py-0.5 rounded border border-orange-700">⚡ Diff</span></td>
                   </tr>
                 ))}
@@ -322,9 +329,9 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         )}
       </div>
 
-      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[95vh] print:flex print:items-center print:justify-center print:overflow-hidden">
-        <div className="w-full min-w-[800px] print:min-w-0 print:w-full print:flex print:justify-center">
-          <svg className="w-full h-auto block print:w-auto print:max-h-[98vh]" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
+      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[90vh] print:flex print:items-center print:justify-center print:overflow-hidden">
+        <div className="w-full min-w-[800px] print:min-w-0 print:h-full print:w-full print:flex print:justify-center">
+          <svg className="w-full h-auto block print:max-h-[90vh] print:max-w-full" viewBox="0 -60 1240 1180" preserveAspectRatio="xMidYMid meet">
             <text x="620" y="-20" textAnchor="middle" fill="#0038b8" fontSize="32" fontWeight="900" className="hidden print:block">Overlap Comparison - {entry1} & {entry2}</text>
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
               <g key={idx}>
@@ -354,4 +361,64 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             <OverlapTeamSlot x={colX[1]} y={920} team1={w1_r1g3} team2={w2_r1g3} />
             <OverlapTeamSlot x={colX[1]} y={1040} fixedTeam={seed5} />
             {renderConnector(colX[1], 920, 1040, colX[2])}
-            <OverlapTeamSlot x={colX[2]}
+            <OverlapTeamSlot x={colX[2]} y={60} fixedTeam={seed2} />
+            <OverlapTeamSlot x={colX[2]} y={190} team1={w1_r2g1} team2={w2_r2g1} />
+            {renderConnector(colX[2], 60, 190, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={340} fixedTeam={seed3} />
+            <OverlapTeamSlot x={colX[2]} y={470} team1={w1_r2g2} team2={w2_r2g2} />
+            {renderConnector(colX[2], 340, 470, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={590} fixedTeam={seed1} />
+            <OverlapTeamSlot x={colX[2]} y={720} team1={w1_r2g3} team2={w2_r2g3} />
+            {renderConnector(colX[2], 590, 720, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={850} fixedTeam={seed4} />
+            <OverlapTeamSlot x={colX[2]} y={980} team1={w1_r2g4} team2={w2_r2g4} />
+            {renderConnector(colX[2], 850, 980, colX[3])}
+            <OverlapTeamSlot x={colX[3]} y={125} team1={w1_r3g1} team2={w2_r3g1} />
+            <OverlapTeamSlot x={colX[3]} y={405} team1={w1_r3g2} team2={w2_r3g2} />
+            {renderConnector(colX[3], 125, 405, colX[4])}
+            <OverlapTeamSlot x={colX[3]} y={655} team1={w1_r3g3} team2={w2_r3g3} />
+            <OverlapTeamSlot x={colX[3]} y={915} team1={w1_r3g4} team2={w2_r3g4} />
+            {renderConnector(colX[3], 655, 915, colX[4])}
+            <OverlapTeamSlot x={colX[4]} y={265} team1={w1_r4g1} team2={w2_r4g1} />
+            <OverlapTeamSlot x={colX[4]} y={785} team1={w1_r4g2} team2={w2_r4g2} />
+            {renderConnector(colX[4], 265, 785, 1070)}
+            <text x={colX[4] + 80} y={510} textAnchor="middle" fill="#0038b8" fontSize="16" fontWeight="900" letterSpacing="1">CHAMPIONSHIP</text>
+            <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
+            {champ1 && champ2 && champ1.id === champ2.id ? (
+              <foreignObject x={1070} y={497} width={150} height={28}>
+                <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-green-950 bg-green-100 rounded border border-green-300">
+                  <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
+                  <span className="text-[10px] font-black bg-green-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#1 & #2</span>
+                </div>
+              </foreignObject>
+            ) : (champ1 || champ2) ? (
+              <>
+                {champ1 && (
+                  <foreignObject x={1070} y={497 - 28} width={150} height={28}>
+                    <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-blue-900 bg-blue-50 rounded border border-blue-200">
+                      <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
+                      <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#1</span>
+                    </div>
+                  </foreignObject>
+                )}
+                {champ2 && (
+                  <foreignObject x={1070} y={525} width={150} height={28}>
+                    <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-orange-900 bg-orange-50 rounded mt-[2px] border border-orange-200">
+                      <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ2.rank || champ2.seed}</span><span>{champ2.name}</span></span>
+                      <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm shadow-sm flex-shrink-0">#2</span>
+                    </div>
+                  </foreignObject>
+                )}
+              </>
+            ) : (
+              <foreignObject x={1070} y={497 - 28} width={150} height={28}>
+                <div className="w-full h-full flex items-center px-1 text-xs text-slate-300 italic">—</div>
+              </foreignObject>
+            )}
+            <text x={1145} y={575} textAnchor="middle" fill="#0038b8" fontSize="14" fontWeight="900" letterSpacing="0.5">ACC CHAMPION</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+}
