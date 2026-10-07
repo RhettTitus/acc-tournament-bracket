@@ -1,4 +1,4 @@
-import accLogo from './ACCTournament.png';
+import accLogo from './ACC Basketball.png';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase, TournamentSettings } from './lib/supabase';
 import NameEntry from './components/NameEntry';
