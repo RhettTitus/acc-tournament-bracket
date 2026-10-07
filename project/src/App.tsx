@@ -19,19 +19,7 @@ export default function App() {
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
   const [isLocked, setIsLocked] = useState(false);
 
-  useEffect(() => {
-    const rawSaved = localStorage.getItem('acc_bracket_base_user') || localStorage.getItem('acc_bracket_user');
-    const adminSaved = localStorage.getItem('acc_bracket_is_admin') === 'true';
-
-    if (rawSaved) {
-      const cleanBase = rawSaved.replace(/\s+(1|2)$/, '').trim();
-      setBaseUserName(cleanBase);
-      setIsReturningUser(true);
-      setIsAdmin(adminSaved);
-      loadUserEntriesFromDb(cleanBase);
-    }
-  }, []);
-
+  // Load user brackets from database when logged in
   const loadUserEntriesFromDb = async (cleanBase: string) => {
     try {
       const entry1 = cleanBase;
@@ -43,16 +31,6 @@ export default function App() {
         .in('display_name', [entry1, entry2]);
 
       const foundNames = (userRecords || []).map((u) => u.display_name);
-
-      if (!foundNames.includes(entry1)) {
-        await supabase.from('users').insert({
-          display_name: entry1,
-          is_admin: cleanBase.toLowerCase() === 'scott',
-          bracket_submitted: false,
-        });
-        await supabase.from('payments').insert({ user_name: entry1, amount: 5.0, paid: false });
-        foundNames.push(entry1);
-      }
 
       const entries = [entry1];
       if (foundNames.includes(entry2)) {
@@ -111,6 +89,7 @@ export default function App() {
     }
   }, [settings]);
 
+  // Handle user completing NameEntry login / registration
   const handleNameSubmit = async (selectedName: string, isNew: boolean = false, isAdminLogin: boolean = false) => {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
@@ -167,6 +146,7 @@ export default function App() {
     localStorage.removeItem('acc_bracket_is_admin');
   };
 
+  // If not logged in, ALWAYS show NameEntry (Login / Register / Password Screen)
   if (!baseUserName || userEntries.length === 0) {
     return <NameEntry onNameSubmit={handleNameSubmit} isLocked={isLocked} />;
   }
@@ -212,7 +192,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Switch User Button */}
+            {/* Switch User / Log Out Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
