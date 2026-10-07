@@ -175,7 +175,7 @@ export default function Bracket({
     if (pickedGames < totalGames) {
       setSubmitMessage({
         type: 'error',
-        text: `Please complete all ${totalGames} game picks before submitting (${pickedGames}/${totalGames} picked).`,
+        text: `Please complete all 14 game picks before submitting (${pickedGames}/14 picked).`,
       });
       return;
     }
@@ -308,24 +308,33 @@ export default function Bracket({
   };
 
   return (
-    <div id={`bracket-${userName.replace(/\s+/g, '-')}`} className="bg-[#0b1b3d] rounded-2xl shadow-xl p-4 sm:p-6 border border-blue-900/60 mb-8 text-slate-100">
+    <div id={`bracket-${userName.replace(/\s+/g, '-')}`} style={{ pageBreakAfter: 'always' }} className="bg-[#0b1b3d] rounded-2xl shadow-xl p-4 sm:p-6 border border-blue-900/60 mb-8 text-slate-100 print:bg-white print:text-black print:shadow-none print:border-0 print:p-0 print:m-0">
       
+      {/* Printer CSS Override for Perfect Fit */}
+      <style type="text/css" media="print">
+        {`
+          @page { size: landscape; margin: 0.5in; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          header, nav, footer { display: none !important; }
+        `}
+      </style>
+
       {/* 1. Header Badge */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80 print:hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80 print:border-gray-300">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg">
+          <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg print:border-none print:bg-orange-100 print:text-orange-700">
             #{entryNumber}
           </div>
           <div>
-            <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              <span>Bracket #{entryNumber}</span>
+            <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2 print:text-black">
+              <span>{userName}</span>
               {totalEntries && totalEntries > 1 && (
-                <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30">
+                <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30 print:border-orange-500">
                   Entry {entryNumber} of {totalEntries}
                 </span>
               )}
             </h2>
-            <p className="text-xs text-blue-200">
+            <p className="text-xs text-blue-200 print:hidden">
               {bracketSubmitted ? 'Bracket picks locked in. Click "Change Picks" below to modify.' : 'Click any team on the tree below to make your picks'}
             </p>
           </div>
@@ -334,12 +343,12 @@ export default function Bracket({
         <div className="flex items-center gap-3">
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm print:hidden"
           >
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
           
-          <div>
+          <div className="print:hidden">
             {isLocked && !isAdmin ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-950/60 text-red-300 border border-red-800">
                 <Lock className="w-3.5 h-3.5" /> Brackets Locked
@@ -367,10 +376,10 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG */}
-      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6 print:border-0 print:shadow-none print:p-0">
-        <div className="w-full min-w-[800px]">
-          <svg className="w-full h-auto block" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
+      {/* 2. Tournament Tree SVG (Scaled for Print) */}
+      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6 print:border-0 print:shadow-none print:p-0 print:m-0 print:h-[85vh] print:flex print:items-center print:justify-center">
+        <div className="w-full min-w-[800px] print:min-w-0 print:w-full print:h-full print:flex print:justify-center">
+          <svg className="w-full h-auto block print:max-h-full print:max-w-full" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
               <g key={idx}>
                 <rect x={colX[idx] + 5} y={10} width={150} height={28} rx={14} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
