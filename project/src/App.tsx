@@ -27,8 +27,7 @@ export default function App() {
       const cleanBase = rawSaved.replace(/\s+(1|2)$/, '').trim();
       setBaseUserName(cleanBase);
       setIsReturningUser(true);
-      // FORCE ADMIN if name is Scott
-      setIsAdmin(adminSaved || cleanBase.toLowerCase() === 'scott');
+      setIsAdmin(adminSaved);
       loadUserEntriesFromDb(cleanBase);
     }
   }, []);
@@ -116,12 +115,9 @@ export default function App() {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
     setIsReturningUser(!isNew);
-    
-    // FORCE ADMIN if name is Scott
-    const finalIsAdmin = isAdminLogin || cleanBase.toLowerCase() === 'scott';
-    setIsAdmin(finalIsAdmin);
+    setIsAdmin(isAdminLogin);
 
-    localStorage.setItem('acc_bracket_is_admin', String(finalIsAdmin));
+    localStorage.setItem('acc_bracket_is_admin', String(isAdminLogin));
     await loadUserEntriesFromDb(cleanBase);
   };
 
@@ -179,17 +175,23 @@ export default function App() {
   const hasMultipleEntries = userEntries.length >= 2;
 
   return (
-    <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans">
+    <div className="min-h-screen bg-[#003ca6] text-white flex flex-col font-sans print:bg-white print:text-black">
       
       {/* HEADER */}
-      <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500">
+      <header className="relative bg-[#003ca6] text-white shadow-xl overflow-hidden border-b-4 border-orange-500 print:hidden">
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
+            {/* Logo */}
             <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
-              <img src={accLogo} alt="ACC Tournament Logo" className="w-full h-full object-contain rounded-lg" />
+              <img
+                src={accLogo}
+                alt="ACC Tournament Logo"
+                className="w-full h-full object-contain rounded-lg"
+              />
             </div>
 
+            {/* Title & Welcome */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
               <div className="text-orange-300 font-extrabold tracking-[0.2em] text-xs sm:text-sm uppercase drop-shadow-sm font-['Barlow_Condensed'] mb-0.5">
                 {currentYear} T. ROWE PRICE
@@ -210,6 +212,7 @@ export default function App() {
               </div>
             </div>
 
+            {/* Switch User Button */}
             <div className="flex-shrink-0 flex items-center justify-center">
               <button
                 onClick={handleLogout}
@@ -222,13 +225,17 @@ export default function App() {
 
           </div>
 
+          {/* Countdown Timer */}
           {settings && (
             <div className="mt-3.5 flex items-center justify-center gap-2.5 flex-wrap">
               <span className="text-xs sm:text-sm font-extrabold text-orange-300 tracking-wider uppercase drop-shadow-sm font-['Barlow_Condensed']">
                 (countdown until brackets are locked)
               </span>
               <div className="backdrop-blur-md bg-black/35 border border-white/20 px-3.5 py-1 rounded-2xl shadow-inner inline-block">
-                <CountdownTimer deadline={settings.deadline} onExpire={handleExpire} />
+                <CountdownTimer
+                  deadline={settings.deadline}
+                  onExpire={handleExpire}
+                />
               </div>
             </div>
           )}
@@ -236,23 +243,54 @@ export default function App() {
       </header>
 
       {/* NAVIGATION TABS */}
-      <nav className="bg-white shadow-md border-b border-gray-200 sticky top-0 z-30 font-['Barlow_Condensed']">
+      <nav className="bg-white shadow-md border-b border-gray-200 sticky top-0 z-30 font-['Barlow_Condensed'] print:hidden">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex space-x-1 overflow-x-auto">
-            <button onClick={() => setActiveTab('bracket')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'bracket' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
+            <button
+              onClick={() => setActiveTab('bracket')}
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+                activeTab === 'bracket'
+                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
+                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              }`}
+            >
               <Trophy className="w-4 h-4 text-orange-500" />
               My Bracket{userEntries.length > 1 ? 's' : ''} ({userEntries.length})
             </button>
-            <button onClick={() => setActiveTab('leaderboard')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'leaderboard' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
+
+            <button
+              onClick={() => setActiveTab('leaderboard')}
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+                activeTab === 'leaderboard'
+                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
+                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              }`}
+            >
               <BarChart3 className="w-4 h-4 text-blue-600" />
               Leaderboard
             </button>
-            <button onClick={() => setActiveTab('payments')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'payments' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
+
+            <button
+              onClick={() => setActiveTab('payments')}
+              className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+                activeTab === 'payments'
+                  ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
+                  : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              }`}
+            >
               <DollarSign className="w-4 h-4 text-green-600" />
               Payments
             </button>
+
             {isAdmin && (
-              <button onClick={() => setActiveTab('settings')} className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${activeTab === 'settings' ? 'border-blue-700 text-[#0038b8] bg-blue-50/50' : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`}>
+              <button
+                onClick={() => setActiveTab('settings')}
+                className={`flex items-center gap-2 px-5 py-3 font-bold text-base uppercase tracking-wider transition-all border-b-2 whitespace-nowrap ${
+                  activeTab === 'settings'
+                    ? 'border-blue-700 text-[#0038b8] bg-blue-50/50'
+                    : 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                }`}
+              >
                 <Settings className="w-4 h-4 text-gray-700" />
                 Settings
               </button>
@@ -262,28 +300,37 @@ export default function App() {
       </nav>
 
       {/* MAIN CONTENT AREA */}
-      <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900">
+      <main className="max-w-7xl mx-auto py-6 px-4 flex-1 w-full text-slate-900 print:p-0 print:m-0 print:max-w-none">
         {activeTab === 'bracket' && (
-          <div className="space-y-12">
+          <div className="space-y-12 print:space-y-0">
             
+            {/* Quick jump navigation */}
             {hasMultipleEntries && (
-              <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white">
+              <div className="bg-[#0b1b3d] border border-blue-900/80 rounded-xl p-3 flex items-center justify-between gap-3 text-white print:hidden">
                 <span className="text-xs sm:text-sm font-bold text-orange-300 uppercase tracking-wider">
                   You have 2 Bracket Entries:
                 </span>
                 <div className="flex gap-2 flex-wrap">
                   {userEntries.map((entry, idx) => (
-                    <a key={entry} href={`#bracket-${entry.replace(/\s+/g, '-')}`} className="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition-colors flex items-center gap-1">
+                    <a
+                      key={entry}
+                      href={`#bracket-${entry.replace(/\s+/g, '-')}`}
+                      className="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
+                    >
                       <ArrowDown className="w-3 h-3" /> Jump to Bracket #{idx + 1}
                     </a>
                   ))}
-                  <a href="#overlap-bracket" className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow">
+                  <a
+                    href="#overlap-bracket"
+                    className="px-3 py-1 bg-orange-500 hover:bg-orange-600 rounded-lg text-xs font-black transition-colors flex items-center gap-1 text-white shadow"
+                  >
                     <Layers className="w-3 h-3" /> Jump to Overlap Bracket
                   </a>
                 </div>
               </div>
             )}
 
+            {/* Render Bracket #1 and Bracket #2 */}
             {userEntries.map((entryName, idx) => (
               <Bracket
                 key={entryName}
@@ -297,6 +344,7 @@ export default function App() {
               />
             ))}
 
+            {/* 3RD BRACKET: OVERLAP BRACKET AT BOTTOM */}
             {hasMultipleEntries && (
               <OverlapBracket
                 entry1={userEntries[0]}
@@ -305,8 +353,9 @@ export default function App() {
               />
             )}
 
+            {/* Add 2nd Bracket Button */}
             {!hasMultipleEntries && (!isLocked || isAdmin) && (
-              <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl">
+              <div className="text-center p-6 bg-[#0b1b3d] border-2 border-dashed border-orange-400/60 rounded-2xl print:hidden">
                 <h3 className="text-lg font-bold text-white mb-1">Want to enter a second bracket?</h3>
                 <p className="text-xs text-blue-200 mb-4">You can enter up to 2 brackets ($5.00 each) before the deadline.</p>
                 <button
@@ -326,7 +375,8 @@ export default function App() {
         {activeTab === 'settings' && <AdminSettings isAdmin={isAdmin} />}
       </main>
 
-      <footer className="bg-slate-900 text-white py-5 border-t border-slate-800 mt-auto font-['Barlow_Condensed']">
+      {/* FOOTER */}
+      <footer className="bg-slate-900 text-white py-5 border-t border-slate-800 mt-auto font-['Barlow_Condensed'] print:hidden">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <p className="text-slate-400 text-sm sm:text-base uppercase tracking-wider">
             ACC Men's Basketball Tournament {settings?.banner_year || new Date().getFullYear()} | Entry Fee: $5.00 per bracket | Maximum 2 entries per player
