@@ -14,6 +14,7 @@ export interface User {
   display_name: string;
   email: string;
   is_admin: boolean;
+  password?: string | null; //
   created_at: string;
   tiebreaker_score?: number | null;
   bracket_submitted?: boolean;
