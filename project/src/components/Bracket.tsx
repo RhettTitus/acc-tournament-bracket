@@ -316,28 +316,28 @@ export default function Bracket({
       {/* Printer CSS Override for Perfect Fit */}
       <style type="text/css" media="print">
         {`
-          @page { size: landscape; margin: 0.2in; }
+          @page { size: landscape; margin: 0.5in; }
           html, body { background: white !important; color: black !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           header, nav, footer { display: none !important; }
         `}
       </style>
 
       {/* 1. Header Badge */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80 print:hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80 print:border-gray-300">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg">
+          <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg print:border-none print:bg-orange-100 print:text-orange-700">
             #{entryNumber}
           </div>
           <div>
-            <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
+            <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2 print:text-black">
               <span>{userName}</span>
               {totalEntries && totalEntries > 1 && (
-                <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30">
+                <span className="text-xs font-bold text-orange-400 bg-orange-950/60 px-2.5 py-0.5 rounded-full border border-orange-500/30 print:border-orange-500">
                   Entry {entryNumber} of {totalEntries}
                 </span>
               )}
             </h2>
-            <p className="text-xs text-blue-200">
+            <p className="text-xs text-blue-200 print:hidden">
               {bracketSubmitted ? 'Bracket picks locked in. Click "Change Picks" below to modify.' : 'Click any team on the tree below to make your picks'}
             </p>
           </div>
@@ -346,12 +346,12 @@ export default function Bracket({
         <div className="flex items-center gap-3">
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-all shadow-sm print:hidden"
           >
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
           
-          <div>
+          <div className="print:hidden">
             {isLocked && !isAdmin ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-950/60 text-red-300 border border-red-800">
                 <Lock className="w-3.5 h-3.5" /> Brackets Locked
@@ -379,10 +379,10 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG (Scaled for Print) */}
-      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[95vh] print:flex print:items-center print:justify-center print:overflow-hidden">
+      {/* 2. Tournament Tree SVG (Scaled & shifted down for Print) */}
+      <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[90vh] print:flex print:items-center print:justify-center print:overflow-hidden">
         <div className="w-full min-w-[800px] print:min-w-0 print:w-full print:flex print:justify-center">
-          <svg className="w-full h-auto block print:w-auto print:max-h-[98vh]" viewBox="0 0 1240 1120" preserveAspectRatio="xMidYMid meet">
+          <svg className="w-full h-auto block print:w-auto print:max-h-[90vh]" viewBox="0 -60 1240 1180" preserveAspectRatio="xMidYMid meet">
             {/* Title specifically for print mode */}
             <text x="620" y="-20" textAnchor="middle" fill="#0038b8" fontSize="32" fontWeight="900" className="hidden print:block">{userName} - Bracket {entryNumber}</text>
 
@@ -438,7 +438,7 @@ export default function Bracket({
             <text x={colX[4] + 80} y={510} textAnchor="middle" fill="#0038b8" fontSize="16" fontWeight="900" letterSpacing="1">CHAMPIONSHIP</text>
             <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
             <foreignObject x={1070} y={495} width={150} height={28}>
-              <div className="w-full h-full flex items-center px-1 text-[13px] font-black uppercase text-[#002f9e] select-none">
+              <div className="w-full h-full flex items-center justify-between px-1.5 text-[13px] font-black uppercase text-[#002f9e] select-none">
                 {champion ? <span className="truncate"><span className="font-extrabold mr-1">#{champion.rank || champion.seed}</span><span>{champion.name}</span></span> : <span className="text-slate-300 italic text-xs">—</span>}
               </div>
             </foreignObject>
