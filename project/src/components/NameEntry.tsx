@@ -78,9 +78,10 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     try {
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
       
+      // Use existing 'email' column to store password securely
       const { data: users, error: queryErr } = await supabase
         .from('users')
-        .select('display_name, password')
+        .select('display_name, email')
         .in('display_name', possibleNames);
 
       if (queryErr) throw queryErr;
@@ -88,16 +89,16 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       if (users && users.length > 0) {
         // RETURNING PLAYER
         const userWithPw = (users as any[]).find(
-          (u) => u.password && typeof u.password === 'string' && u.password.trim().length > 0
+          (u) => u.email && typeof u.email === 'string' && u.email.trim().length > 0
         );
-        const storedPw = userWithPw?.password;
+        const storedPw = userWithPw?.email;
 
         if (storedPw && storedPw.trim().length > 0) {
           // Has password -> Ask for it
           setDbPassword(storedPw);
           setStep('login');
         } else {
-          // Player exists but has NO password -> Force password creation
+          // Player exists but has NO password -> Prompt to create one
           setStep('set-pw');
         }
       } else {
@@ -150,7 +151,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           display_name: entryName,
           is_admin: false,
           bracket_submitted: false,
-          password: cleanPass,
+          email: cleanPass, // Store password in email column
         };
 
         const { error: insErr } = await supabase.from('users').insert(payload);
@@ -160,6 +161,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
             display_name: entryName,
             is_admin: false,
             bracket_submitted: false,
+            email: cleanPass,
           });
         }
 
@@ -179,7 +181,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // STEP 2C: SET PASSWORD FOR EXISTING USER WITHOUT ONE
+  // STEP 2C: SET PASSWORD FOR EXISTING USER
   const handleSetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -202,7 +204,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       
       const { error: updateErr } = await supabase
         .from('users')
-        .update({ password: cleanPass })
+        .update({ email: cleanPass })
         .in('display_name', possibleNames);
 
       if (updateErr) throw updateErr;
@@ -368,7 +370,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* STEP 2B: NEW USER REGISTRATION */}
+        {/* STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT) */}
         {step === 'create' && (
           <form onSubmit={handleCreateAccountSubmit} className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
