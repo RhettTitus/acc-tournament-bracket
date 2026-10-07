@@ -73,12 +73,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       return;
     }
 
-    // If brackets are locked, allow viewing immediately without password
-    if (isLocked) {
-      onNameSubmit(cleanName, false, false);
-      return;
-    }
-
     setLoading(true);
 
     try {
@@ -93,7 +87,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
       if (users && users.length > 0) {
         // RETURNING PLAYER
-        // Find existing non-empty password
         const userWithPw = (users as any[]).find(
           (u) => u.password && typeof u.password === 'string' && u.password.trim().length > 0
         );
@@ -104,7 +97,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           setDbPassword(storedPw);
           setStep('login');
         } else {
-          // Player exists but has NO password (or was reset) -> Force password creation
+          // Player exists but has NO password -> Force password creation
           setStep('set-pw');
         }
       } else {
@@ -131,7 +124,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // STEP 2B: NEW USER REGISTRATION
+  // STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT)
   const handleCreateAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -254,8 +247,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               ? `New Player Registration: ${name}`
               : step === 'set-pw'
               ? `Create Password for ${name}`
-              : isLocked
-              ? 'Select your name to view your bracket'
               : 'Enter or select your name to begin'}
           </p>
         </div>
@@ -377,7 +368,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT) */}
+        {/* STEP 2B: NEW USER REGISTRATION */}
         {step === 'create' && (
           <form onSubmit={handleCreateAccountSubmit} className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
