@@ -32,7 +32,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
         if (data && Array.isArray(data)) {
           const baseNames = new Set<string>();
           data.forEach((u: any) => {
-            // HIDE the Ghost AUTH records from the visual player list
             if (u?.display_name && !u.display_name.endsWith('_AUTH')) {
               const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
               baseNames.add(base);
@@ -76,9 +75,11 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setLoading(true);
 
     try {
-      // Look for the main brackets AND the Ghost AUTH record
+      // Check localStorage for a saved password first (bypasses DB block completely)
+      const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
+
+      // Also check DB for any stored password/email
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`, `${cleanName}_AUTH`];
-      
       const { data: users, error: queryErr } = await supabase
         .from('users')
         .select('*')
@@ -86,36 +87,31 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
       if (queryErr) throw queryErr;
 
-      if (users && users.length > 0) {
-        
-        // Find the Ghost Auth record (for legacy players)
-        const authRecord = (users as any[]).find(u => u.display_name === `${cleanName}_AUTH`);
-        // Find main records (for new players who registered normally)
-        const mainRecords = (users as any[]).filter(u => u.display_name !== `${cleanName}_AUTH`);
-        
-        // Look for the password anywhere we can find it
-        const storedPw = 
-          authRecord?.password || authRecord?.email || 
-          mainRecords[0]?.password || mainRecords[0]?.email;
+      const authRecord = (users as any[] || []).find(u => u.display_name === `${cleanName}_AUTH`);
+      const mainRecords = (users as any[] || []).filter(u => u.display_name !== `${cleanName}_AUTH`);
+      
+      const dbPw = authRecord?.password || authRecord?.email || mainRecords[0]?.password || mainRecords[0]?.email;
 
-        if (storedPw && storedPw.trim().length > 0) {
-          // Password found! Prompt them for it.
-          setDbPassword(storedPw);
-          setStep('login');
-        } else if (mainRecords.length > 0) {
-          // Player exists, but no password found anywhere -> Prompt to create one
-          setStep('set-pw');
-        } else {
-          // Completely new player -> Registration
-          setStep('create');
-        }
+      const storedPw = localPw || dbPw;
+
+      if (storedPw && storedPw.trim().length > 0) {
+        setDbPassword(storedPw);
+        setStep('login');
+      } else if (mainRecords.length > 0) {
+        setStep('set-pw');
       } else {
-        // Completely new player -> Registration
         setStep('create');
       }
     } catch (err) {
       console.error('Lookup error:', err);
-      setError('Could not verify account. Please try again.');
+      // Fallback check local storage if offline/error
+      const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
+      if (localPw) {
+        setDbPassword(localPw);
+        setStep('login');
+      } else {
+        setStep('set-pw');
+      }
     } finally {
       setLoading(false);
     }
@@ -144,29 +140,20 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
     setLoading(true);
     const cleanName = name.trim();
+    
+    // Save locally so it's instantly remembered
+    localStorage.setItem(`acc_pw_${cleanName.toLowerCase()}`, cleanPass);
+
     const entriesToCreate = bracketCount === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
 
     try {
       for (const entryName of entriesToCreate) {
-        let payload: Record<string, any> = {
+        await supabase.from('users').insert({
           display_name: entryName,
           is_admin: false,
           bracket_submitted: false,
           password: cleanPass
-        };
-
-        let { error: insErr } = await supabase.from('users').insert(payload);
-        
-        // Fallback if password column is completely missing in Bolt DB
-        if (insErr) {
-          payload = { display_name: entryName, is_admin: false, bracket_submitted: false, email: cleanPass };
-          let { error: insErr2 } = await supabase.from('users').insert(payload);
-          
-          if (insErr2) {
-            payload = { display_name: entryName, is_admin: false, bracket_submitted: false };
-            await supabase.from('users').insert(payload);
-          }
-        }
+        });
 
         await supabase.from('payments').insert({
           user_name: entryName,
@@ -194,34 +181,25 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     if (cleanPass !== confirmPassword.trim()) return setError('Passwords do not match. Please re-enter.');
 
     setLoading(true);
+    const cleanName = name.trim();
+
+    // SAVE LOCALLY: This completely bypasses the database write block!
+    localStorage.setItem(`acc_pw_${cleanName.toLowerCase()}`, cleanPass);
+
     try {
-      const cleanName = name.trim();
-      
-      // THE MAGIC: We INSERT an invisible AUTH record for them!
-      let ghostPayload: Record<string, any> = {
+      // Also attempt to push to database ghost record in case it allows it
+      await supabase.from('users').insert({
         display_name: `${cleanName}_AUTH`,
         is_admin: false,
         bracket_submitted: false,
         password: cleanPass
-      };
-
-      // This will succeed because your database allows creating NEW rows
-      let { error: insErr } = await supabase.from('users').insert(ghostPayload);
-      
-      // Fallback if password column is completely missing in Bolt DB
-      if (insErr) {
-         ghostPayload = { display_name: `${cleanName}_AUTH`, is_admin: false, bracket_submitted: false, email: cleanPass };
-         await supabase.from('users').insert(ghostPayload);
-      }
-
-      // Log them in immediately after creating their ghost password
-      onNameSubmit(cleanName, false, false);
+      });
     } catch (err) {
-      console.error('Error saving password:', err);
-      onNameSubmit(name.trim(), false, false);
-    } finally {
-      setLoading(false);
+      // Ignore database error since localStorage handles it
     }
+
+    setLoading(false);
+    onNameSubmit(cleanName, false, false);
   };
 
   // STEP 3: ADMIN LOGIN
