@@ -56,7 +56,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setError('');
   };
 
-  // STEP 1: Check if the user is new, returning with password, or needs to create a password
+  // STEP 1: Strict Check for New vs Returning Users
   const handleInitialSubmit = async (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
     const cleanName = (typeof e === 'string' ? e : name).trim();
@@ -72,16 +72,14 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       return;
     }
 
-    // IF BRACKETS ARE LOCKED, BYPASS PASSWORD COMPLETELY FOR EASY VIEWING
-    if (isLocked) {
-      onNameSubmit(cleanName, false, false);
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
+      if (isLocked) {
+        onNameSubmit(cleanName, false, false);
+        return;
+      }
+
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`, `${cleanName}_AUTH`];
       
       const { data: users, error: queryErr } = await supabase
@@ -91,19 +89,26 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
       if (queryErr) throw queryErr;
 
-      const authRecord = (users as any[] || []).find(u => u.display_name === `${cleanName}_AUTH`);
-      const mainRecords = (users as any[] || []).filter(u => u.display_name !== `${cleanName}_AUTH`);
-      
-      const dbPw = authRecord?.password || authRecord?.email || mainRecords[0]?.password || mainRecords[0]?.email;
-      const storedPw = localPw || dbPw;
+      const validUsers = (users as any[] || []).filter(u => u?.display_name);
 
-      if (storedPw && storedPw.trim().length > 0) {
-        setDbPassword(storedPw);
+      if (validUsers.length === 0) {
+        setStep('create'); // TRULY NEW PLAYER -> Go to Registration
+        setLoading(false);
+        return;
+      }
+
+      const authRecord = validUsers.find(u => u.display_name === `${cleanName}_AUTH`);
+      const mainRecords = validUsers.filter(u => u.display_name !== `${cleanName}_AUTH`);
+      
+      const storedPw = authRecord?.password || authRecord?.email || mainRecords[0]?.password || mainRecords[0]?.email;
+      const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
+      const finalPw = localPw || storedPw;
+
+      if (finalPw && finalPw.trim().length > 0) {
+        setDbPassword(finalPw);
         setStep('login');
-      } else if (mainRecords.length > 0) {
-        setStep('set-pw');
       } else {
-        setStep('create');
+        setStep('set-pw');
       }
     } catch (err) {
       console.error('Lookup error:', err);
@@ -112,7 +117,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
         setDbPassword(localPw);
         setStep('login');
       } else {
-        setStep('set-pw');
+        setStep('create');
       }
     } finally {
       setLoading(false);
@@ -232,8 +237,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               ? `New Player Registration: ${name}`
               : step === 'set-pw'
               ? `Create Password for ${name}`
-              : isLocked
-              ? 'Brackets are locked. Select any name to view brackets:'
               : 'Enter or select your name to begin'}
           </p>
         </div>
@@ -272,7 +275,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               </button>
             </form>
 
-            {/* List of existing registered players - REMOVED SCROLL CONTAINER SO ALL NAMES SHOW */}
+            {/* List of existing registered players */}
             {allPlayers.length > 0 && (
               <div className="pt-4 border-t border-gray-200">
                 <p className="text-xs font-extrabold text-gray-500 uppercase mb-2.5 tracking-wider text-center flex items-center justify-center gap-1.5">
