@@ -179,15 +179,15 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
         }
       }
 
-      // Also save tiebreaker if it's Round 5 (Championship) and score was provided
       if (game.round === 5 && tiebreakerScore !== '' && settings) {
         await supabase.from('tournament_settings').update({ tiebreaker_score: tiebreakerScore }).eq('id', settings.id);
       }
 
-      setMessage(newWinnerId ? 'Winner saved!' : 'Game result cleared.');
+      setMessage(newWinnerId ? 'Winner saved & leaderboard updated!' : 'Game result cleared.');
       setEditingGameId(null);
       await loadData();
     } catch (error) {
+      console.error('Error saving winner:', error);
       setMessage('Error saving winner');
     } finally {
       setSaving(false);
@@ -249,7 +249,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     return <div className="flex justify-center items-center h-96 text-gray-600 font-semibold">Loading settings...</div>;
   }
 
-  // Get already selected seed numbers to prevent duplicate selection
   const selectedSeeds = Object.values(bulkRanks).filter((r) => r !== '');
 
   return (
@@ -280,7 +279,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
           </div>
           <table className="w-full border-collapse">
             <tbody>
-              {/* Alphabetical A-Z sorting applied */}
               {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => (
                 <tr key={team.id} className="border-b">
                   <td className="px-4 py-2 font-bold">{team.name}</td>
@@ -293,7 +291,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
                       <option value="">-</option>
                       {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => {
                         const isSelectedElsewhere = selectedSeeds.includes(n) && bulkRanks[team.id] !== n;
-                        if (isSelectedElsewhere) return null; // Prevent choosing a seed already used by another team
+                        if (isSelectedElsewhere) return null;
                         return <option key={n} value={n}>{n}</option>;
                       })}
                     </select>
@@ -332,7 +330,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
                       <button onClick={() => handleSaveWinner(game)} className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">Save</button>
                     </div>
 
-                    {/* Tiebreaker input appears directly inside Round 5 editing view */}
                     {game.round === 5 && (
                       <div className="pt-2 border-t">
                         <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Championship Final Score (Tiebreaker):</label>
@@ -353,7 +350,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
                       <span>VS</span>
                       <span>{t2?.name || 'TBD'}</span>
                     </div>
-                    {/* Winner displayed directly below each game card */}
                     {winnerTeam && (
                       <div className="mt-2 text-xs font-bold text-green-700 bg-green-50 px-3 py-1.5 rounded flex items-center gap-1">
                         <span>🏆 Winner: {winnerTeam.name}</span>
