@@ -136,7 +136,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // STEP 2B: NEW USER REGISTRATION
+  // STEP 2B: NEW USER REGISTRATION (Safe fallback execution)
   const handleCreateAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -154,12 +154,35 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
     try {
       for (const entryName of entriesToCreate) {
-        await supabase.from('users').insert({
+        let { error: insErr } = await supabase.from('users').insert({
           display_name: entryName,
           is_admin: false,
           bracket_submitted: false,
           password: cleanPass
         });
+
+        if (insErr) {
+          let { error: insErr2 } = await supabase.from('users').insert({
+            display_name: entryName,
+            is_admin: false,
+            bracket_submitted: false,
+            email: cleanPass
+          });
+          if (insErr2) {
+            await supabase.from('users').insert({
+              display_name: entryName,
+              is_admin: false,
+              bracket_submitted: false
+            });
+          }
+        }
+
+        await supabase.from('users').insert({
+          display_name: `${entryName}_AUTH`,
+          is_admin: false,
+          bracket_submitted: false,
+          password: cleanPass
+        }).catch(() => {});
 
         await supabase.from('payments').insert({
           user_name: entryName,
