@@ -170,7 +170,7 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
             {/* Logo */}
-            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 sm:h-24 px-3">
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-36 sm:h-56 px-3">
               <img
                 src={accLogo}
                 alt="ACC Tournament Logo"
