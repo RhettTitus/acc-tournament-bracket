@@ -163,13 +163,13 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
             {/* Logo */}
-            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 w-20 sm:h-24 sm:w-24">
-              <img
-                src={accLogo}
-                alt="ACC Tournament Logo"
-                className="w-full h-full object-contain rounded-lg"
-              />
-            </div>
+<div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-28 w-28 sm:h-36 sm:w-36">
+  <img
+    src={accLogo}
+    alt="ACC Tournament Logo"
+    className="w-full h-full object-contain rounded-lg"
+  />
+</div>
 
             {/* Title & Welcome */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
