@@ -72,14 +72,18 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       return;
     }
 
+    // IF BRACKETS ARE LOCKED, BYPASS PASSWORD COMPLETELY FOR EASY VIEWING
+    if (isLocked) {
+      onNameSubmit(cleanName, false, false);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // Check localStorage for a saved password first (bypasses DB block completely)
       const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
-
-      // Also check DB for any stored password/email
       const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`, `${cleanName}_AUTH`];
+      
       const { data: users, error: queryErr } = await supabase
         .from('users')
         .select('*')
@@ -91,7 +95,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       const mainRecords = (users as any[] || []).filter(u => u.display_name !== `${cleanName}_AUTH`);
       
       const dbPw = authRecord?.password || authRecord?.email || mainRecords[0]?.password || mainRecords[0]?.email;
-
       const storedPw = localPw || dbPw;
 
       if (storedPw && storedPw.trim().length > 0) {
@@ -104,7 +107,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       }
     } catch (err) {
       console.error('Lookup error:', err);
-      // Fallback check local storage if offline/error
       const localPw = localStorage.getItem(`acc_pw_${cleanName.toLowerCase()}`);
       if (localPw) {
         setDbPassword(localPw);
@@ -141,7 +143,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setLoading(true);
     const cleanName = name.trim();
     
-    // Save locally so it's instantly remembered
     localStorage.setItem(`acc_pw_${cleanName.toLowerCase()}`, cleanPass);
 
     const entriesToCreate = bracketCount === 1 ? [cleanName] : [cleanName, `${cleanName} 2`];
@@ -183,11 +184,9 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setLoading(true);
     const cleanName = name.trim();
 
-    // SAVE LOCALLY: This completely bypasses the database write block!
     localStorage.setItem(`acc_pw_${cleanName.toLowerCase()}`, cleanPass);
 
     try {
-      // Also attempt to push to database ghost record in case it allows it
       await supabase.from('users').insert({
         display_name: `${cleanName}_AUTH`,
         is_admin: false,
@@ -233,6 +232,8 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               ? `New Player Registration: ${name}`
               : step === 'set-pw'
               ? `Create Password for ${name}`
+              : isLocked
+              ? 'Brackets are locked. Select any name to view brackets:'
               : 'Enter or select your name to begin'}
           </p>
         </div>
@@ -271,21 +272,21 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               </button>
             </form>
 
-            {/* List of existing registered players */}
+            {/* List of existing registered players - REMOVED SCROLL CONTAINER SO ALL NAMES SHOW */}
             {allPlayers.length > 0 && (
               <div className="pt-4 border-t border-gray-200">
                 <p className="text-xs font-extrabold text-gray-500 uppercase mb-2.5 tracking-wider text-center flex items-center justify-center gap-1.5">
                   <UserCheck className="w-4 h-4 text-blue-600" />
                   Registered Players ({allPlayers.length}):
                 </p>
-                <div className="max-h-44 overflow-y-auto grid grid-cols-2 gap-2 pr-1">
+                <div className="grid grid-cols-2 gap-2 pr-1">
                   {filteredPlayers.map((p) => (
                     <button
                       key={p}
                       type="button"
                       onClick={() => handleInitialSubmit(p)}
                       disabled={loading}
-                      className="p-2.5 text-xs sm:text-sm font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 hover:text-blue-950 border border-blue-200 rounded-lg transition-colors text-center truncate shadow-xs active:scale-95"
+                      className="p-3 text-xs sm:text-sm font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 hover:text-blue-950 border border-blue-200 rounded-lg transition-colors text-center truncate shadow-xs active:scale-95 cursor-pointer"
                     >
                       {p}
                     </button>
