@@ -192,12 +192,28 @@ export default function Bracket({
 
     try {
       const cleanName = userName.trim();
-      const { error } = await supabase
-        .from('users')
-        .update({ bracket_submitted: true, tiebreaker_score: tiebreaker })
-        .eq('display_name', cleanName);
 
-      if (error) throw error;
+      const { data: existingUser } = await supabase
+        .from('users')
+        .select('id')
+        .eq('display_name', cleanName)
+        .maybeSingle();
+
+      if (!existingUser?.id) {
+        await supabase.from('users').insert({
+          display_name: cleanName,
+          is_admin: false,
+          bracket_submitted: true,
+          tiebreaker_score: tiebreaker
+        });
+      } else {
+        const { error } = await supabase
+          .from('users')
+          .update({ bracket_submitted: true, tiebreaker_score: tiebreaker })
+          .eq('display_name', cleanName);
+
+        if (error) throw error;
+      }
 
       setBracketSubmitted(true);
       setSubmitMessage({ type: 'success', text: `Bracket #${entryNumber} submitted successfully! Your picks are locked in.` });
@@ -313,7 +329,6 @@ export default function Bracket({
   return (
     <div id={`bracket-${userName.replace(/\s+/g, '-')}`} style={{ pageBreakAfter: 'always' }} className="bg-[#0b1b3d] rounded-2xl shadow-xl p-4 sm:p-6 border border-blue-900/60 mb-8 text-slate-100 print:bg-white print:text-black print:border-none print:shadow-none print:p-0 print:m-0 print:block">
       
-      {/* Printer CSS Override for Perfect Fit */}
       <style type="text/css" media="print">
         {`
           @page { size: landscape; margin: 0.5in; }
@@ -322,7 +337,6 @@ export default function Bracket({
         `}
       </style>
 
-      {/* 1. Header Badge */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-blue-900/80 print:border-gray-300">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-orange-500/20 border border-orange-400/50 flex items-center justify-center text-orange-400 font-black text-lg print:border-none print:bg-orange-100 print:text-orange-700">
@@ -379,15 +393,11 @@ export default function Bracket({
         </div>
       )}
 
-      {/* 2. Tournament Tree SVG (Scaled & shifted down for Print) */}
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 mb-6 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[90vh] print:flex print:items-center print:justify-center print:overflow-hidden">
         <div className="w-full min-w-[800px] print:min-w-0 print:w-full print:flex print:justify-center">
-          {/* CHANGED viewBox y-start from -60 to -40 to create a gap between buttons and lines */}
           <svg className="w-full h-auto block print:w-auto print:max-h-[90vh]" viewBox="0 -40 1240 1180" preserveAspectRatio="xMidYMid meet">
-            {/* Title specifically for print mode */}
             <text x="620" y="-20" textAnchor="middle" fill="#0038b8" fontSize="32" fontWeight="900" className="hidden print:block">{userName} - Bracket {entryNumber}</text>
 
-            {/* Shifted the round pill headers up to y={0} and lines down to y={65} */}
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
               <g key={idx}>
                 <rect x={colX[idx] + 5} y={0} width={150} height={28} rx={14} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
@@ -449,7 +459,6 @@ export default function Bracket({
         </div>
       </div>
 
-      {/* 3. Tiebreaker & Submission Controls */}
       <div className="bg-[#07132c] rounded-xl p-4 mb-3 border border-blue-900/60 flex flex-col md:flex-row items-center justify-between gap-4 print:hidden">
         <div className="flex-1 w-full">
           <label className="block text-xs font-extrabold text-orange-300 uppercase tracking-wider mb-1 font-['Barlow_Condensed']">
@@ -487,7 +496,6 @@ export default function Bracket({
         </div>
       </div>
 
-      {/* 4. Tiebreaker Rules Box */}
       <div className="bg-[#07132c]/90 border border-blue-900/60 rounded-xl p-3.5 text-xs text-blue-200 print:hidden">
         <h4 className="font-extrabold text-orange-300 uppercase tracking-wider mb-1.5 font-['Barlow_Condensed'] flex items-center gap-1.5 text-xs sm:text-sm">
           <Info className="w-4 h-4 text-orange-400 flex-shrink-0" />
