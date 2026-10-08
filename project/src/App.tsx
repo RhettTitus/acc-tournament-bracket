@@ -15,9 +15,16 @@ export default function App() {
   const [userEntries, setUserEntries] = useState<string[]>([]);
   const [isReturningUser, setIsReturningUser] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [activeTab, setActiveTab] = useState(isLocked ? 'leaderboard' : 'bracket');
+  const [activeTab, setActiveTab] = useState('bracket');
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
   const [isLocked, setIsLocked] = useState(false);
+
+  // Automatically switch to leaderboard if tournament is locked
+  useEffect(() => {
+    if (isLocked) {
+      setActiveTab('leaderboard');
+    }
+  }, [isLocked]);
 
   // Load user brackets from database when logged in
   const loadUserEntriesFromDb = async (cleanBase: string) => {
@@ -162,13 +169,14 @@ export default function App() {
         <div className="relative max-w-7xl mx-auto px-4 py-4 sm:py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
-     <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 sm:h-24 px-3">
-  <img
-    src={accLogo}
-    alt="ACC Tournament Logo"
-    className="h-full w-auto object-contain rounded-lg"
-  />
-</div>
+            {/* Logo */}
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 sm:h-24 px-3">
+              <img
+                src={accLogo}
+                alt="ACC Tournament Logo"
+                className="h-full w-auto object-contain rounded-lg"
+              />
+            </div>
 
             {/* Title & Welcome */}
             <div className="flex-1 flex flex-col items-center text-center justify-center px-2">
