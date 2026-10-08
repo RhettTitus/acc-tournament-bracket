@@ -32,7 +32,8 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
         if (data && Array.isArray(data)) {
           const baseNames = new Set<string>();
           data.forEach((u: any) => {
-            if (u?.display_name) {
+            // HIDE the Ghost AUTH records from the visual player list
+            if (u?.display_name && !u.display_name.endsWith('_AUTH')) {
               const base = u.display_name.replace(/\s+(1|2)$/, '').trim();
               baseNames.add(base);
             }
@@ -67,7 +68,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setConfirmPassword('');
     setError('');
 
-    // If Admin Scott is entered
     if (cleanName.toLowerCase() === 'scott') {
       setStep('admin');
       return;
@@ -76,9 +76,9 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     setLoading(true);
 
     try {
-      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
+      // Look for the main brackets AND the Ghost AUTH record
+      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`, `${cleanName}_AUTH`];
       
-      // select('*') prevents crashes if specific columns are missing!
       const { data: users, error: queryErr } = await supabase
         .from('users')
         .select('*')
@@ -87,23 +87,30 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       if (queryErr) throw queryErr;
 
       if (users && users.length > 0) {
-        // RETURNING PLAYER
-        const userWithPw = (users as any[]).find(
-          (u) => (u.password && typeof u.password === 'string' && u.password.trim().length > 0) || 
-                 (u.email && typeof u.email === 'string' && u.email.trim().length > 0)
-        );
-        const storedPw = userWithPw?.password || userWithPw?.email;
+        
+        // Find the Ghost Auth record (for legacy players)
+        const authRecord = (users as any[]).find(u => u.display_name === `${cleanName}_AUTH`);
+        // Find main records (for new players who registered normally)
+        const mainRecords = (users as any[]).filter(u => u.display_name !== `${cleanName}_AUTH`);
+        
+        // Look for the password anywhere we can find it
+        const storedPw = 
+          authRecord?.password || authRecord?.email || 
+          mainRecords[0]?.password || mainRecords[0]?.email;
 
         if (storedPw && storedPw.trim().length > 0) {
-          // Has password -> Ask for it
+          // Password found! Prompt them for it.
           setDbPassword(storedPw);
           setStep('login');
-        } else {
-          // Player exists but has NO password -> Prompt to create one
+        } else if (mainRecords.length > 0) {
+          // Player exists, but no password found anywhere -> Prompt to create one
           setStep('set-pw');
+        } else {
+          // Completely new player -> Registration
+          setStep('create');
         }
       } else {
-        // NEW PLAYER -> Registration
+        // Completely new player -> Registration
         setStep('create');
       }
     } catch (err) {
@@ -126,21 +133,14 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
     }
   };
 
-  // STEP 2B: NEW USER REGISTRATION (PASSWORD + BRACKET COUNT)
+  // STEP 2B: NEW USER REGISTRATION
   const handleCreateAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
     const cleanPass = password.trim();
-    if (!cleanPass || cleanPass.length < 3) {
-      setError('Please enter a password with at least 3 characters.');
-      return;
-    }
-
-    if (cleanPass !== confirmPassword.trim()) {
-      setError('Passwords do not match. Please re-enter.');
-      return;
-    }
+    if (cleanPass.length < 3) return setError('Please enter a password with at least 3 characters.');
+    if (cleanPass !== confirmPassword.trim()) return setError('Passwords do not match. Please re-enter.');
 
     setLoading(true);
     const cleanName = name.trim();
@@ -148,16 +148,16 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
 
     try {
       for (const entryName of entriesToCreate) {
-        // Fallback injection strategy to guarantee it works even with missing columns
         let payload: Record<string, any> = {
           display_name: entryName,
           is_admin: false,
           bracket_submitted: false,
-          password: cleanPass,
+          password: cleanPass
         };
 
         let { error: insErr } = await supabase.from('users').insert(payload);
         
+        // Fallback if password column is completely missing in Bolt DB
         if (insErr) {
           payload = { display_name: entryName, is_admin: false, bracket_submitted: false, email: cleanPass };
           let { error: insErr2 } = await supabase.from('users').insert(payload);
@@ -178,53 +178,43 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
       onNameSubmit(cleanName, true, false);
     } catch (err) {
       console.error('Account creation error:', err);
-      // Let them in anyway so they aren't locked out!
       onNameSubmit(cleanName, true, false);
     } finally {
       setLoading(false);
     }
   };
 
-  // STEP 2C: SET PASSWORD FOR EXISTING USER
+  // STEP 2C: SET PASSWORD FOR EXISTING LEGACY USER
   const handleSetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
     const cleanPass = password.trim();
-    if (!cleanPass || cleanPass.length < 3) {
-      setError('Please enter a password with at least 3 characters.');
-      return;
-    }
-
-    if (cleanPass !== confirmPassword.trim()) {
-      setError('Passwords do not match. Please re-enter.');
-      return;
-    }
+    if (cleanPass.length < 3) return setError('Please enter a password with at least 3 characters.');
+    if (cleanPass !== confirmPassword.trim()) return setError('Passwords do not match. Please re-enter.');
 
     setLoading(true);
     try {
       const cleanName = name.trim();
-      const possibleNames = [cleanName, `${cleanName} 1`, `${cleanName} 2`];
       
-      // Try updating password column
-      let { error: updateErr } = await supabase
-        .from('users')
-        .update({ password: cleanPass })
-        .in('display_name', possibleNames);
+      // THE MAGIC: We INSERT an invisible AUTH record for them!
+      let ghostPayload: Record<string, any> = {
+        display_name: `${cleanName}_AUTH`,
+        is_admin: false,
+        bracket_submitted: false,
+        password: cleanPass
+      };
 
-      // If it fails, try email column
-      if (updateErr) {
-        let { error: updateErr2 } = await supabase
-          .from('users')
-          .update({ email: cleanPass })
-          .in('display_name', possibleNames);
-          
-        if (updateErr2) {
-          console.warn("DB rejected password save. Allowing entry anyway.");
-        }
+      // This will succeed because your database allows creating NEW rows
+      let { error: insErr } = await supabase.from('users').insert(ghostPayload);
+      
+      // Fallback if password column is completely missing in Bolt DB
+      if (insErr) {
+         ghostPayload = { display_name: `${cleanName}_AUTH`, is_admin: false, bracket_submitted: false, email: cleanPass };
+         await supabase.from('users').insert(ghostPayload);
       }
 
-      // Drop them into the bracket successfully regardless!
+      // Log them in immediately after creating their ghost password
       onNameSubmit(cleanName, false, false);
     } catch (err) {
       console.error('Error saving password:', err);
@@ -394,7 +384,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               <div className="text-base font-black text-blue-950">{name}</div>
             </div>
 
-            {/* Password Field */}
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
                 Create a Password <span className="text-red-500">*</span>
@@ -420,7 +409,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               </div>
             </div>
 
-            {/* Confirm Password Field */}
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
                 Confirm Password <span className="text-red-500">*</span>
@@ -438,7 +426,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               </div>
             </div>
 
-            {/* Choose 1 or 2 Brackets */}
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 text-center">
                 How many brackets will you enter?
@@ -500,7 +487,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               Please create a password for your account to secure your bracket picks.
             </div>
 
-            {/* New Password */}
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
                 Create Password <span className="text-red-500">*</span>
@@ -526,7 +512,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
               </div>
             </div>
 
-            {/* Confirm New Password */}
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
                 Confirm Password <span className="text-red-500">*</span>
@@ -602,7 +587,6 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           </form>
         )}
 
-        {/* Entry fee info footer */}
         <div className="mt-6 p-3.5 bg-blue-50 rounded-xl border border-blue-100 text-center">
           <p className="text-xs text-blue-900 font-bold mb-0.5">Entry Fee: $5.00 per bracket</p>
           <p className="text-[11px] text-blue-700">
