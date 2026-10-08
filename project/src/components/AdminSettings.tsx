@@ -274,7 +274,7 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
           </div>
           <table className="w-full border-collapse">
             <tbody>
-              {[...teams].map((team) => (
+              {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => (
                 <tr key={team.id} className="border-b">
                   <td className="px-4 py-2 font-bold">{team.name}</td>
                   <td className="px-4 py-2">
