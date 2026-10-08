@@ -100,21 +100,11 @@ export default function Leaderboard() {
       const teams = (teamsRes.data || []) as LeaderboardTeam[];
       const teamById = new Map(teams.map((team) => [team.id, team]));
 
-      // Check if Championship game is completely finished
       const championshipGame = games.find((g) => g.round === 5 && g.game_number === 1);
       const isComplete = !!championshipGame?.winner_id;
       setIsTournamentComplete(isComplete);
 
-      const resolvedWinnerIds = games.map((game) => {
-        if (game.winner_id) return game.winner_id;
-
-        const laterGames = games.filter((candidate) => candidate.round > game.round);
-        const advancingTeamIds = [game.team1_id, game.team2_id].filter((teamId): teamId is string =>
-          !!teamId && laterGames.some((candidate) => candidate.team1_id === teamId || candidate.team2_id === teamId),
-        );
-
-        return advancingTeamIds.length === 1 ? advancingTeamIds[0] : null;
-      });
+      const resolvedWinnerIds = games.map((game) => game.winner_id);
 
       const scores: PlayerScore[] = users.map((user) => {
         const userPicks = picks.filter((pick) => pick.user_name === user.display_name);
@@ -126,8 +116,9 @@ export default function Leaderboard() {
         });
         const gamePoints = games.map((game, index) => {
           const pick = userPicks.find((candidate) => candidate.game_id === game.id);
-          if (!pick || !resolvedWinnerIds[index]) return 0;
-          return pick.picked_team_id === resolvedWinnerIds[index] ? pointValues[index] : 0;
+          const actualWinner = resolvedWinnerIds[index];
+          if (!pick || !actualWinner) return 0;
+          return pick.picked_team_id === actualWinner ? pointValues[index] : 0;
         });
         const gameHasWinner = resolvedWinnerIds.map((winnerId) => !!winnerId);
 
@@ -162,16 +153,13 @@ export default function Leaderboard() {
   
   const topTiedPlayers = playerScores.filter((player) => player.totalPoints === maxPoints && maxPoints > 0);
 
-  // The actual official championship score entered in Admin Settings
   const hasAdminEnteredFinalScore = adminTiebreaker !== null && adminTiebreaker !== undefined && Number(adminTiebreaker) > 0;
 
-  // Determine Winners
   let winningPlayers: PlayerScore[] = [];
 
   if (topTiedPlayers.length === 1) {
     winningPlayers = topTiedPlayers;
   } else if (topTiedPlayers.length > 1) {
-    // Only use tiebreakers to determine winners if Tournament is DONE and Score is SET
     if (isTournamentComplete && hasAdminEnteredFinalScore) {
       const withTiebreakers = topTiedPlayers.filter((p) => p.tiebreaker != null);
       if (withTiebreakers.length > 0) {
@@ -190,7 +178,6 @@ export default function Leaderboard() {
   const winnerCount = winningPlayers.length;
   const prizePerWinner = winnerCount > 0 ? totalPot / winnerCount : 0;
 
-  // CRITICAL FIX: Tiebreaker ONLY turns green when admin has entered final score AND Game 14 is finished
   const tiebreakerWinners = new Set<string>();
   if (isTournamentComplete && hasAdminEnteredFinalScore && playerScores.length > 0) {
     const playersWithTiebreaker = playerScores.filter((player) => player.tiebreaker != null);
@@ -206,7 +193,6 @@ export default function Leaderboard() {
 
   return (
     <div className="p-2 sm:p-4 max-w-[1400px] mx-auto">
-      {/* Top Stat Cards */}
       <div className="mb-4 flex flex-wrap gap-3 justify-center">
         <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-3 text-center min-w-36 shadow-sm">
           <div className="text-xs text-blue-700 font-medium mb-0.5">Total Players</div>
@@ -256,7 +242,6 @@ export default function Leaderboard() {
         )}
       </div>
 
-      {/* Leaderboard Table */}
       <div className="bg-white rounded-lg shadow-lg overflow-hidden border border-gray-300">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs sm:text-sm">
@@ -295,7 +280,6 @@ export default function Leaderboard() {
                   ? winningNames.includes(player.userName)
                   : leaderNames.includes(player.userName);
                 
-                // ONLY true if tournament is complete AND admin has entered score!
                 const isTiebreakerWinner = tiebreakerWinners.has(player.userName);
 
                 return (
