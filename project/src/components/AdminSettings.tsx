@@ -71,7 +71,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
       loadedTeams.forEach((team) => { rankMap[team.id] = team.rank ?? ''; });
       setBulkRanks(rankMap);
 
-      // Deduplicate games
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => uniqueGameMap.set(`${g.round}-${g.game_number}`, g));
       const uniqueGames = Array.from(uniqueGameMap.values());
@@ -180,25 +179,16 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
         }
       }
 
+      // Also save tiebreaker if it's Round 5 (Championship) and score was provided
+      if (game.round === 5 && tiebreakerScore !== '' && settings) {
+        await supabase.from('tournament_settings').update({ tiebreaker_score: tiebreakerScore }).eq('id', settings.id);
+      }
+
       setMessage(newWinnerId ? 'Winner saved!' : 'Game result cleared.');
       setEditingGameId(null);
       await loadData();
     } catch (error) {
       setMessage('Error saving winner');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveTiebreaker = async () => {
-    if (!isAdmin || !settings) return;
-    setSaving(true);
-    try {
-      await supabase.from('tournament_settings').update({ tiebreaker_score: tiebreakerScore === '' ? null : tiebreakerScore }).eq('id', settings.id);
-      setMessage('Tiebreaker score saved successfully!');
-      await loadData();
-    } catch (error) {
-      setMessage('Error saving tiebreaker score');
     } finally {
       setSaving(false);
     }
@@ -259,6 +249,9 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     return <div className="flex justify-center items-center h-96 text-gray-600 font-semibold">Loading settings...</div>;
   }
 
+  // Get already selected seed numbers to prevent duplicate selection
+  const selectedSeeds = Object.values(bulkRanks).filter((r) => r !== '');
+
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto font-sans">
       <div className="flex gap-2 mb-6 flex-wrap">
@@ -276,15 +269,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
           <div><label className="block text-sm font-bold mb-2">Tournament Year</label><input type="text" value={bannerYear} onChange={(e) => setBannerYear(e.target.value)} className="w-full px-4 py-2 border-2 rounded-lg" /></div>
           <div><label className="block text-sm font-bold mb-2">Deadline</label><input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-4 py-2 border-2 rounded-lg" /></div>
           <button onClick={handleSaveSettings} className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg">Save Settings</button>
-
-          {/* Tiebreaker moved here to the Settings tab where it belongs! */}
-          <div className="mt-8 border-2 border-yellow-300 rounded-xl p-5 bg-yellow-50">
-            <h4 className="font-bold mb-2">Actual Final Championship Tiebreaker Score</h4>
-            <div className="flex gap-2">
-              <input type="number" value={tiebreakerScore} onChange={(e) => setTiebreakerScore(parseInt(e.target.value) || '')} className="border-2 p-2 rounded-lg font-bold flex-1 bg-white" placeholder="e.g. 145" />
-              <button onClick={handleSaveTiebreaker} className="bg-blue-600 text-white px-4 rounded-lg font-bold">Save Tiebreaker</button>
-            </div>
-          </div>
         </div>
       )}
 
@@ -296,14 +280,22 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
           </div>
           <table className="w-full border-collapse">
             <tbody>
-              {/* Teams are now sorted alphabetically A-Z */}
+              {/* Alphabetical A-Z sorting applied */}
               {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => (
                 <tr key={team.id} className="border-b">
                   <td className="px-4 py-2 font-bold">{team.name}</td>
                   <td className="px-4 py-2">
-                    <select value={bulkRanks[team.id] ?? ''} onChange={(e) => setBulkRanks({ ...bulkRanks, [team.id]: parseInt(e.target.value) || '' })} className="px-2 py-1 border rounded font-bold">
+                    <select
+                      value={bulkRanks[team.id] ?? ''}
+                      onChange={(e) => setBulkRanks({ ...bulkRanks, [team.id]: e.target.value === '' ? '' : parseInt(e.target.value) })}
+                      className="px-2 py-1 border rounded font-bold"
+                    >
                       <option value="">-</option>
-                      {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                      {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => {
+                        const isSelectedElsewhere = selectedSeeds.includes(n) && bulkRanks[team.id] !== n;
+                        if (isSelectedElsewhere) return null; // Prevent choosing a seed already used by another team
+                        return <option key={n} value={n}>{n}</option>;
+                      })}
                     </select>
                   </td>
                 </tr>
@@ -318,19 +310,61 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
           {games.map((game) => {
             const t1 = teams.find((t) => t.id === game.team1_id);
             const t2 = teams.find((t) => t.id === game.team2_id);
+            const winnerTeam = teams.find((t) => t.id === game.winner_id);
+
             return (
               <div key={game.id} className="border-2 rounded-lg p-4 mb-4">
                 <div className="flex justify-between items-center mb-3">
-                  <span className="font-bold">Round {game.round} - Game {game.game_number}</span>
+                  <span className="font-bold">
+                    {game.round === 5 ? 'Championship Game (Round 5)' : `Round ${game.round} - Game ${game.game_number}`}
+                  </span>
                   <button onClick={() => { setEditingGameId(game.id); setEditingWinner(game.winner_id || ''); }} className="px-3 py-1 bg-blue-100 text-blue-800 rounded font-bold">Edit</button>
                 </div>
+
                 {editingGameId === game.id ? (
-                  <div className="flex gap-2">
-                    <select value={editingWinner} onChange={(e) => setEditingWinner(e.target.value)} className="w-full border-2 p-2 rounded-lg font-bold"><option value="">TBD</option>{t1 && <option value={t1.id}>{t1.name}</option>}{t2 && <option value={t2.id}>{t2.name}</option>}</select>
-                    <button onClick={() => handleSaveWinner(game)} className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">Save</button>
+                  <div className="space-y-3">
+                    <div className="flex gap-2">
+                      <select value={editingWinner} onChange={(e) => setEditingWinner(e.target.value)} className="w-full border-2 p-2 rounded-lg font-bold">
+                        <option value="">TBD (Select Winner)</option>
+                        {t1 && <option value={t1.id}>{t1.name}</option>}
+                        {t2 && <option value={t2.id}>{t2.name}</option>}
+                      </select>
+                      <button onClick={() => handleSaveWinner(game)} className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">Save</button>
+                    </div>
+
+                    {/* Tiebreaker input appears directly inside Round 5 editing view */}
+                    {game.round === 5 && (
+                      <div className="pt-2 border-t">
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Championship Final Score (Tiebreaker):</label>
+                        <input
+                          type="number"
+                          value={tiebreakerScore}
+                          onChange={(e) => setTiebreakerScore(e.target.value === '' ? '' : parseInt(e.target.value))}
+                          placeholder="e.g. 145"
+                          className="w-full border-2 p-2 rounded-lg font-bold"
+                        />
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="flex justify-between px-4 py-2 bg-gray-50 rounded-lg font-bold"><span>{t1?.name || 'TBD'}</span><span>VS</span><span>{t2?.name || 'TBD'}</span></div>
+                  <div>
+                    <div className="flex justify-between px-4 py-2 bg-gray-50 rounded-lg font-bold">
+                      <span>{t1?.name || 'TBD'}</span>
+                      <span>VS</span>
+                      <span>{t2?.name || 'TBD'}</span>
+                    </div>
+                    {/* Winner displayed directly below each game card */}
+                    {winnerTeam && (
+                      <div className="mt-2 text-xs font-bold text-green-700 bg-green-50 px-3 py-1.5 rounded flex items-center gap-1">
+                        <span>🏆 Winner: {winnerTeam.name}</span>
+                      </div>
+                    )}
+                    {game.round === 5 && tiebreakerScore !== '' && (
+                      <div className="mt-1 text-xs font-bold text-blue-700 bg-blue-50 px-3 py-1.5 rounded">
+                        <span>🎯 Tiebreaker Actual Score: {tiebreakerScore} pts</span>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             );
