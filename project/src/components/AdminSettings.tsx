@@ -165,7 +165,13 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
     setSaving(true);
     try {
       const newWinnerId = editingWinner || null;
-      await supabase.from('games').update({ winner_id: newWinnerId }).eq('id', game.id);
+      
+      const { error: updateError } = await supabase
+        .from('games')
+        .update({ winner_id: newWinnerId })
+        .eq('id', game.id);
+
+      if (updateError) throw updateError;
 
       const nextMapping = ADVANCEMENT_MAP[`${game.round}-${game.game_number}`];
       if (nextMapping) {
@@ -191,16 +197,6 @@ export default function AdminSettings({ isAdmin }: AdminSettingsProps) {
       setMessage('Error saving winner');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleToggleAdmin = async (playerId: string, currentAdmin: boolean) => {
-    try {
-      await supabase.from('users').update({ is_admin: !currentAdmin }).eq('id', playerId);
-      setMessage(`Admin status updated.`);
-      await loadData();
-    } catch (error) {
-      setMessage(`Error updating admin status.`);
     }
   };
 
