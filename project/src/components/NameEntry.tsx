@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, ArrowRight, Layers, Users, Lock, Eye, EyeOff, ShieldCheck, UserCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import accLogo from '../ACC Basketball.png';
 
 interface NameEntryProps {
   onNameSubmit: (name: string, isNewUser?: boolean, isAdminLogin?: boolean) => void;
@@ -221,7 +220,7 @@ export default function NameEntry({ onNameSubmit, isLocked }: NameEntryProps) {
           <div className="inline-flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 bg-white
         rounded-2xl mb-3 shadow-md p-2 border-2 border-orange-400">
             <img
-              src={accLogo}
+              src="/ACC Basketball.png"
               alt="ACC Tournament Logo"
               className="w-full h-full object-contain rounded-xl"
             />
