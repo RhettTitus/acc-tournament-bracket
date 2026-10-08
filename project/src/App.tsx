@@ -19,7 +19,6 @@ export default function App() {
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
   const [isLocked, setIsLocked] = useState(false);
 
-  // Automatically switch to leaderboard if tournament is locked
   useEffect(() => {
     if (isLocked) {
       setActiveTab('leaderboard');
@@ -96,7 +95,7 @@ export default function App() {
     }
   }, [settings]);
 
-  // Handle user completing NameEntry login / registration
+  // Handle user completing NameEntry login / registration or Admin login
   const handleNameSubmit = async (selectedName: string, isNew: boolean = false, isAdminLogin: boolean = false) => {
     const cleanBase = selectedName.replace(/\s+(1|2)$/, '').trim();
     setBaseUserName(cleanBase);
@@ -104,6 +103,33 @@ export default function App() {
     setIsAdmin(isAdminLogin);
 
     localStorage.setItem('acc_bracket_is_admin', String(isAdminLogin));
+    
+    // Auto-create player profile for Admin (Scott) so he can enter/submit a bracket too
+    if (isAdminLogin) {
+      try {
+        const { data: existingAdmin } = await supabase
+          .from('users')
+          .select('id')
+          .eq('display_name', cleanBase)
+          .maybeSingle();
+
+        if (!existingAdmin?.id) {
+          await supabase.from('users').insert({
+            display_name: cleanBase,
+            is_admin: true,
+            bracket_submitted: false,
+          });
+          await supabase.from('payments').insert({
+            user_name: cleanBase,
+            amount: 5.0,
+            paid: true,
+          });
+        }
+      } catch (err) {
+        console.error('Error setting up admin player profile:', err);
+      }
+    }
+
     await loadUserEntriesFromDb(cleanBase);
   };
 
@@ -170,7 +196,7 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
             
             {/* Logo */}
-            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-36 sm:h-56 px-3">
+            <div className="flex-shrink-0 bg-white rounded-xl shadow-lg p-2 border-2 border-orange-400 flex items-center justify-center h-20 sm:h-24 px-3">
               <img
                 src={accLogo}
                 alt="ACC Tournament Logo"
