@@ -15,7 +15,7 @@ export default function App() {
   const [userEntries, setUserEntries] = useState<string[]>([]);
   const [isReturningUser, setIsReturningUser] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [activeTab, setActiveTab] = useState('bracket');
+  const [activeTab, setActiveTab] = useState(isLocked ? 'leaderboard' : 'bracket');
   const [settings, setSettings] = useState<TournamentSettings | null>(null);
   const [isLocked, setIsLocked] = useState(false);
 
