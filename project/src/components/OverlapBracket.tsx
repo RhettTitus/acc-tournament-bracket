@@ -244,61 +244,61 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[90vh] print:flex print:items-center print:justify-center print:overflow-hidden">
         <div className="w-full min-w-[800px] print:min-w-0 print:h-full print:w-full print:flex print:justify-center">
-          <svg className="w-full h-auto block print:max-h-[90vh] print:max-w-full" viewBox="0 -20 1240 1200" preserveAspectRatio="xMidYMid meet">
-            <text x="620" y="-20" textAnchor="middle" fill="#0038b8" fontSize="32" fontWeight="900" className="hidden print:block">Overlap Comparison - {entry1} & {entry2}</text>
+          <svg className="w-full h-auto block print:max-h-[90vh] print:max-w-full" viewBox="0 0 1240 1220" preserveAspectRatio="xMidYMid meet">
+            <text x="620" y="5" textAnchor="middle" fill="#0038b8" fontSize="32" fontWeight="900" className="hidden print:block">Overlap Comparison - {entry1} & {entry2}</text>
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
-              <g key={idx}>
+              <g key={idx} transform="translate(0, 25)">
                 <rect x={colX[idx] + 5} y={15} width={150} height={32} rx={16} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
                 <text x={colX[idx] + 80} y={32} textAnchor="middle" fill="#0038b8" fontSize="11" fontWeight="900" letterSpacing="0.3" alignmentBaseline="middle">{title}</text>
               </g>
             ))}
-            <line x1={20} y1={65} x2={1220} y2={65} stroke="#f1f5f9" strokeWidth="2" />
-            <OverlapTeamSlot x={colX[0]} y={85} fixedTeam={seed10} />
-            <OverlapTeamSlot x={colX[0]} y={205} fixedTeam={seed15} />
-            {renderConnector(colX[0], 85, 205, colX[1])}
-            <OverlapTeamSlot x={colX[0]} y={365} fixedTeam={seed11} />
-            <OverlapTeamSlot x={colX[0]} y={485} fixedTeam={seed14} />
-            {renderConnector(colX[0], 365, 485, colX[1])}
-            <OverlapTeamSlot x={colX[0]} y={875} fixedTeam={seed12} />
-            <OverlapTeamSlot x={colX[0]} y={995} fixedTeam={seed13} />
-            {renderConnector(colX[0], 875, 995, colX[1])}
-            <OverlapTeamSlot x={colX[1]} y={145} team1={w1_r1g1} team2={w2_r1g1} />
-            <OverlapTeamSlot x={colX[1]} y={265} fixedTeam={seed7} />
-            {renderConnector(colX[1], 145, 265, colX[2])}
-            <OverlapTeamSlot x={colX[1]} y={425} team1={w1_r1g2} team2={w2_r1g2} />
-            <OverlapTeamSlot x={colX[1]} y={545} fixedTeam={seed6} />
-            {renderConnector(colX[1], 425, 545, colX[2])}
-            <OverlapTeamSlot x={colX[1]} y={675} fixedTeam={seed8} />
-            <OverlapTeamSlot x={colX[1]} y={795} fixedTeam={seed9} />
-            {renderConnector(colX[1], 675, 795, colX[2])}
-            <OverlapTeamSlot x={colX[1]} y={935} team1={w1_r1g3} team2={w2_r1g3} />
-            <OverlapTeamSlot x={colX[1]} y={1055} fixedTeam={seed5} />
-            {renderConnector(colX[1], 935, 1055, colX[2])}
-            <OverlapTeamSlot x={colX[2]} y={75} fixedTeam={seed2} />
-            <OverlapTeamSlot x={colX[2]} y={205} team1={w1_r2g1} team2={w2_r2g1} />
-            {renderConnector(colX[2], 75, 205, colX[3])}
-            <OverlapTeamSlot x={colX[2]} y={355} fixedTeam={seed3} />
-            <OverlapTeamSlot x={colX[2]} y={485} team1={w1_r2g2} team2={w2_r2g2} />
-            {renderConnector(colX[2], 355, 485, colX[3])}
-            <OverlapTeamSlot x={colX[2]} y={605} fixedTeam={seed1} />
-            <OverlapTeamSlot x={colX[2]} y={735} team1={w1_r2g3} team2={w2_r2g3} />
-            {renderConnector(colX[2], 605, 735, colX[3])}
-            <OverlapTeamSlot x={colX[2]} y={865} fixedTeam={seed4} />
-            <OverlapTeamSlot x={colX[2]} y={995} team1={w1_r2g4} team2={w2_r2g4} />
-            {renderConnector(colX[2], 865, 995, colX[3])}
-            <OverlapTeamSlot x={colX[3]} y={140} team1={w1_r3g1} team2={w2_r3g1} />
-            <OverlapTeamSlot x={colX[3]} y={420} team1={w1_r3g2} team2={w2_r3g2} />
-            {renderConnector(colX[3], 140, 420, colX[4])}
-            <OverlapTeamSlot x={colX[3]} y={670} team1={w1_r3g3} team2={w2_r3g3} />
-            <OverlapTeamSlot x={colX[3]} y={930} team1={w1_r3g4} team2={w2_r3g4} />
-            {renderConnector(colX[3], 670, 930, colX[4])}
-            <OverlapTeamSlot x={colX[4]} y={280} team1={w1_r4g1} team2={w2_r4g1} />
-            <OverlapTeamSlot x={colX[4]} y={800} team1={w1_r4g2} team2={w2_r4g2} />
-            {renderConnector(colX[4], 280, 800, 1070)}
-            <text x={colX[4] + 80} y={510} textAnchor="middle" fill="#0038b8" fontSize="16" fontWeight="900" letterSpacing="1">CHAMPIONSHIP</text>
-            <line x1={1070} y1={525} x2={1220} y2={525} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
+            <line x1={20} y1={90} x2={1220} y2={90} stroke="#f1f5f9" strokeWidth="2" />
+            <OverlapTeamSlot x={colX[0]} y={105} fixedTeam={seed10} />
+            <OverlapTeamSlot x={colX[0]} y={225} fixedTeam={seed15} />
+            {renderConnector(colX[0], 105, 225, colX[1])}
+            <OverlapTeamSlot x={colX[0]} y={385} fixedTeam={seed11} />
+            <OverlapTeamSlot x={colX[0]} y={505} fixedTeam={seed14} />
+            {renderConnector(colX[0], 385, 505, colX[1])}
+            <OverlapTeamSlot x={colX[0]} y={895} fixedTeam={seed12} />
+            <OverlapTeamSlot x={colX[0]} y={1015} fixedTeam={seed13} />
+            {renderConnector(colX[0], 895, 1015, colX[1])}
+            <OverlapTeamSlot x={colX[1]} y={165} team1={w1_r1g1} team2={w2_r1g1} />
+            <OverlapTeamSlot x={colX[1]} y={285} fixedTeam={seed7} />
+            {renderConnector(colX[1], 165, 285, colX[2])}
+            <OverlapTeamSlot x={colX[1]} y={445} team1={w1_r1g2} team2={w2_r1g2} />
+            <OverlapTeamSlot x={colX[1]} y={565} fixedTeam={seed6} />
+            {renderConnector(colX[1], 445, 565, colX[2])}
+            <OverlapTeamSlot x={colX[1]} y={695} fixedTeam={seed8} />
+            <OverlapTeamSlot x={colX[1]} y={815} fixedTeam={seed9} />
+            {renderConnector(colX[1], 695, 815, colX[2])}
+            <OverlapTeamSlot x={colX[1]} y={955} team1={w1_r1g3} team2={w2_r1g3} />
+            <OverlapTeamSlot x={colX[1]} y={1075} fixedTeam={seed5} />
+            {renderConnector(colX[1], 955, 1075, colX[2])}
+            <OverlapTeamSlot x={colX[2]} y={95} fixedTeam={seed2} />
+            <OverlapTeamSlot x={colX[2]} y={225} team1={w1_r2g1} team2={w2_r2g1} />
+            {renderConnector(colX[2], 95, 225, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={375} fixedTeam={seed3} />
+            <OverlapTeamSlot x={colX[2]} y={505} team1={w1_r2g2} team2={w2_r2g2} />
+            {renderConnector(colX[2], 375, 505, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={625} fixedTeam={seed1} />
+            <OverlapTeamSlot x={colX[2]} y={755} team1={w1_r2g3} team2={w2_r2g3} />
+            {renderConnector(colX[2], 625, 755, colX[3])}
+            <OverlapTeamSlot x={colX[2]} y={885} fixedTeam={seed4} />
+            <OverlapTeamSlot x={colX[2]} y={1015} team1={w1_r2g4} team2={w2_r2g4} />
+            {renderConnector(colX[2], 885, 1015, colX[3])}
+            <OverlapTeamSlot x={colX[3]} y={160} team1={w1_r3g1} team2={w2_r3g1} />
+            <OverlapTeamSlot x={colX[3]} y={440} team1={w1_r3g2} team2={w2_r3g2} />
+            {renderConnector(colX[3], 160, 440, colX[4])}
+            <OverlapTeamSlot x={colX[3]} y={690} team1={w1_r3g3} team2={w2_r3g3} />
+            <OverlapTeamSlot x={colX[3]} y={950} team1={w1_r3g4} team2={w2_r3g4} />
+            {renderConnector(colX[3], 690, 950, colX[4])}
+            <OverlapTeamSlot x={colX[4]} y={300} team1={w1_r4g1} team2={w2_r4g1} />
+            <OverlapTeamSlot x={colX[4]} y={820} team1={w1_r4g2} team2={w2_r4g2} />
+            {renderConnector(colX[4], 300, 820, 1070)}
+            <text x={colX[4] + 80} y={530} textAnchor="middle" fill="#0038b8" fontSize="16" fontWeight="900" letterSpacing="1">CHAMPIONSHIP</text>
+            <line x1={1070} y1={545} x2={1220} y2={545} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
             {champ1 && champ2 && champ1.id === champ2.id ? (
-              <foreignObject x={1070} y={497} width={150} height={28}>
+              <foreignObject x={1070} y={517} width={150} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-green-950 bg-green-100 rounded border border-green-300">
                   <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
                   <span className="text-[10px] font-black bg-green-700 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1 & #2</span>
@@ -307,7 +307,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             ) : (champ1 || champ2) ? (
               <>
                 {champ1 && (
-                  <foreignObject x={1070} y={497 - 28} width={150} height={28}>
+                  <foreignObject x={1070} y={517 - 28} width={150} height={28}>
                     <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-blue-900 bg-blue-50 rounded border border-blue-200">
                       <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
                       <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1</span>
@@ -315,7 +315,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   </foreignObject>
                 )}
                 {champ2 && (
-                  <foreignObject x={1070} y={525} width={150} height={28}>
+                  <foreignObject x={1070} y={545} width={150} height={28}>
                     <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-orange-900 bg-orange-50 rounded mt-[2px] border border-orange-200">
                       <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ2.rank || champ2.seed}</span><span>{champ2.name}</span></span>
                       <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#2</span>
@@ -324,11 +324,11 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                 )}
               </>
             ) : (
-              <foreignObject x={1070} y={497 - 28} width={150} height={28}>
+              <foreignObject x={1070} y={517 - 28} width={150} height={28}>
                 <div className="w-full h-full flex items-center px-1 text-xs text-slate-300 italic">—</div>
               </foreignObject>
             )}
-            <text x={1145} y={575} textAnchor="middle" fill="#0038b8" fontSize="14" fontWeight="900" letterSpacing="0.5">ACC CHAMPION</text>
+            <text x={1145} y={595} textAnchor="middle" fill="#0038b8" fontSize="14" fontWeight="900" letterSpacing="0.5">ACC CHAMPION</text>
           </svg>
         </div>
       </div>
