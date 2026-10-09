@@ -118,13 +118,12 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   let totalCompared = 0;
   let matchingCount = 0;
 
-  const comparisonRows = games.map((game, index) => {
+  games.forEach((game) => {
     const p1 = getTeamById(picks1.get(game.id));
     const p2 = getTeamById(picks2.get(game.id));
     const isBothPicked = !!p1 && !!p2;
     const isMatch = isBothPicked && p1.id === p2.id;
     if (isBothPicked) { totalCompared++; if (isMatch) matchingCount++; }
-    return { gameNumber: index + 1, round: game.round, roundLabel: roundLabels[game.round] || `Round ${game.round}`, p1, p2, isMatch };
   });
 
   const agreementPct = totalCompared > 0 ? Math.round((matchingCount / totalCompared) * 100) : 0;
@@ -202,13 +201,16 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   };
 
   return (
-    <div id="overlap-bracket" style={{ pageBreakAfter: 'always' }} className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10 print:bg-white print:text-black print:border-none print:shadow-none print:p-0 print:m-0 print:block">
+    <div id="overlap-bracket" style={{ pageBreakAfter: 'always' }} className="bg-[#0b1b3d] rounded-2xl shadow-2xl p-4 sm:p-7 border-2 border-orange-400 text-slate-100 mt-10 print:bg-white print:text-black print:border-none print:shadow-none print:p-0 print:m-0 print:block print:w-full">
       
       <style type="text/css" media="print">
         {`
-          @page { size: landscape; margin: 0.5in; }
-          html, body { background: white !important; color: black !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          header, nav, footer { display: none !important; }
+          @page { size: landscape; margin: 0.2in; }
+          html, body { background: white !important; color: black !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; width: 100%; height: 100%; }
+          header, nav, footer, .print\\:hidden { display: none !important; }
+          #overlap-bracket { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; width: 100vw !important; height: 100vh !important; page-break-after: always !important; page-break-inside: avoid !important; }
+          #overlap-bracket .w-full.bg-white { border: none !important; box-shadow: none !important; padding: 0 !important; margin: auto !important; display: flex !important; justify-content: center !important; align-items: center !important; width: 100% !important; }
+          #overlap-bracket svg { max-width: 100% !important; max-height: 95vh !important; width: auto !important; height: auto !important; margin: auto !important; }
         `}
       </style>
 
