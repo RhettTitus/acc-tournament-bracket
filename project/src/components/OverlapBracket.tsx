@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, Game, Team } from '../lib/supabase';
-import { Trophy, Scale, CheckCircle, Layers, RefreshCw, Printer, Check } from 'lucide-react';
+import { Trophy, Scale, CheckCircle, Layers, RefreshCw, Printer } from 'lucide-react';
 
 interface OverlapBracketProps {
   entry1: string;
@@ -24,17 +24,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
   useEffect(() => {
     loadData();
-
-    const channel = supabase
-      .channel('overlap_sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'picks' }, () => {
-        loadData();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
   }, [entry1, entry2]);
 
   const loadData = async () => {
@@ -51,9 +40,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
 
   const fetchData = async () => {
     try {
-      const cleanBase = entry1.replace(/\s+(1|2)$/, '').trim();
-      const possibleNames = [entry1, entry2, cleanBase, `${cleanBase} 1`, `${cleanBase} 2`];
-
       const [gamesRes, teamsRes, p1Res, p2Res, u1Res, u2Res] = await Promise.all([
         supabase.from('games').select('*').order('round').order('game_number'),
         supabase.from('teams').select('*'),
@@ -69,9 +55,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
       const uniqueGameMap = new Map<string, Game>();
       (gamesRes.data || []).forEach((g) => {
         const key = `${g.round}-${g.game_number}`;
-        if (!uniqueGameMap.has(key)) {
-          uniqueGameMap.set(key, g);
-        }
+        if (!uniqueGameMap.has(key)) uniqueGameMap.set(key, g);
       });
       setGames(Array.from(uniqueGameMap.values()));
 
@@ -104,11 +88,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
   const getGame = (round: number, gameNumber: number): Game | undefined => games.find((g) => g.round === round && g.game_number === gameNumber);
 
   if (loading && games.length === 0) {
-    return (
-      <div className="bg-[#0b1b3d] rounded-2xl p-8 text-center text-blue-200 text-sm border border-blue-900/60">
-        Loading overlap comparison bracket...
-      </div>
-    );
+    return <div className="bg-[#0b1b3d] rounded-2xl p-8 text-center text-blue-200 text-sm border border-blue-900/60">Loading overlap comparison bracket...</div>;
   }
 
   const r1g1 = getGame(1, 1); const r1g2 = getGame(1, 2); const r1g3 = getGame(1, 3);
@@ -150,12 +130,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
     const p2 = getTeamById(picks2.get(game.id));
     const isBothPicked = !!p1 && !!p2;
     const isMatch = isBothPicked && p1.id === p2.id;
-
-    if (isBothPicked) {
-      totalCompared++;
-      if (isMatch) matchingCount++;
-    }
-
+    if (isBothPicked) { totalCompared++; if (isMatch) matchingCount++; }
     return { gameNumber: index + 1, round: game.round, roundLabel: roundLabels[game.round] || `Round ${game.round}`, p1, p2, isMatch };
   });
 
@@ -171,8 +146,8 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         <g>
           <line x1={x} y1={y} x2={x + slotW} y2={y} stroke="#0038b8" strokeWidth="2.5" strokeLinecap="square" />
           <foreignObject x={x} y={y - 28} width={slotW} height={28}>
-            <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase tracking-tight rounded select-none text-[#0038b8]">
-              <span className="truncate mr-1"><span className="font-extrabold mr-1">#{fixedTeam.rank || fixedTeam.seed}</span><span>{fixedTeam.name}</span></span>
+            <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase tracking-tight select-none text-[#0038b8]">
+              <span className="truncate"><span className="font-extrabold mr-1">#{fixedTeam.rank || fixedTeam.seed}</span><span>{fixedTeam.name}</span></span>
             </div>
           </foreignObject>
         </g>
@@ -189,11 +164,8 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         {isAgree && t1 ? (
           <foreignObject x={x} y={y - 28} width={slotW} height={28}>
             <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase tracking-tight rounded bg-green-100 text-green-950 select-none border border-green-300">
-              <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
-              <div className="flex items-center gap-1 flex-shrink-0">
-                <span className="text-[10px] font-black bg-green-700 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#1 & #2</span>
-                <Check className="w-3.5 h-3.5 text-green-800" />
-              </div>
+              <span className="truncate"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
+              <span className="text-[10px] font-black bg-green-700 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1 & #2</span>
             </div>
           </foreignObject>
         ) : (t1 || t2) ? (
@@ -201,22 +173,16 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
             {t1 && (
               <foreignObject x={x} y={y - 28} width={slotW} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase tracking-tight rounded bg-blue-50 text-blue-900 select-none border border-blue-200">
-                  <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#1</span>
-                    <Check className="w-3.5 h-3.5 text-blue-700" />
-                  </div>
+                  <span className="truncate"><span className="font-extrabold mr-1">#{t1.rank || t1.seed}</span><span>{t1.name}</span></span>
+                  <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1</span>
                 </div>
               </foreignObject>
             )}
             {t2 && (
               <foreignObject x={x} y={y} width={slotW} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase tracking-tight rounded bg-orange-50 text-orange-950 select-none mt-[2px] border border-orange-200">
-                  <span className="truncate mr-1"><span className="font-extrabold mr-1">#{t2.rank || t2.seed}</span><span>{t2.name}</span></span>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#2</span>
-                    <Check className="w-3.5 h-3.5 text-orange-700" />
-                  </div>
+                  <span className="truncate"><span className="font-extrabold mr-1">#{t2.rank || t2.seed}</span><span>{t2.name}</span></span>
+                  <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#2</span>
                 </div>
               </foreignObject>
             )}
@@ -282,61 +248,6 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 print:hidden">
-        <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 shadow-inner">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-blue-400 font-['Barlow_Condensed'] flex items-center gap-1.5"><span className="bg-blue-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#1</span>Bracket #1 ({entry1})</span>
-            {user1Data.submitted ? <span className="text-[10px] font-bold bg-green-950 text-green-400 px-2 py-0.5 rounded border border-green-800">Submitted</span> : <span className="text-[10px] font-bold bg-amber-950 text-amber-400 px-2 py-0.5 rounded border border-amber-800">In Progress</span>}
-          </div>
-          <div className="flex items-center gap-2 mb-2">
-            <Trophy className="w-5 h-5 text-yellow-400 flex-shrink-0" />
-            <div className="font-black text-base sm:text-lg text-white truncate">{champ1 ? `#${champ1.rank || champ1.seed} ${champ1.name}` : <span className="text-gray-400 italic text-sm">Champion: TBD</span>}</div>
-          </div>
-          <div className="text-xs text-blue-200"><span className="font-bold text-slate-400">Tiebreaker Score:</span> <span className="font-extrabold text-orange-400">{user1Data.tiebreaker ? `${user1Data.tiebreaker} pts` : 'Not entered'}</span></div>
-        </div>
-        <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 shadow-inner">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-400 font-['Barlow_Condensed'] flex items-center gap-1.5"><span className="bg-orange-600 text-white text-[10px] px-1.5 py-0.2 rounded font-black">#2</span>Bracket #2 ({entry2})</span>
-            {user2Data.submitted ? <span className="text-[10px] font-bold bg-green-950 text-green-400 px-2 py-0.5 rounded border border-green-800">Submitted</span> : <span className="text-[10px] font-bold bg-amber-950 text-amber-400 px-2 py-0.5 rounded border border-amber-800">In Progress</span>}
-          </div>
-          <div className="flex items-center gap-2 mb-2">
-            <Trophy className="w-5 h-5 text-yellow-400 flex-shrink-0" />
-            <div className="font-black text-base sm:text-lg text-white truncate">{champ2 ? `#${champ2.rank || champ2.seed} ${champ2.name}` : <span className="text-gray-400 italic text-sm">Champion: TBD</span>}</div>
-          </div>
-          <div className="text-xs text-blue-200"><span className="font-bold text-slate-400">Tiebreaker Score:</span> <span className="font-extrabold text-orange-400">{user2Data.tiebreaker ? `${user2Data.tiebreaker} pts` : 'Not entered'}</span></div>
-        </div>
-      </div>
-
-      <div className="bg-[#07132c] rounded-xl p-4 border border-blue-900/80 mb-6 print:hidden">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-sm font-extrabold text-white uppercase tracking-wide font-['Barlow_Condensed'] flex items-center gap-2"><Layers className="w-4 h-4 text-orange-400" />Divergent Picks Comparison ({divergentRows.length} Differences)</span>
-        </div>
-        {divergentRows.length === 0 ? (
-          <div className="p-4 text-center text-green-300 bg-green-950/40 rounded-lg border border-green-800/60 flex items-center justify-center gap-2 text-xs font-bold"><CheckCircle className="w-4 h-4 text-green-400" />Both of your brackets are currently 100% identical!</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-blue-900 text-blue-300 uppercase font-['Barlow_Condensed'] text-xs">
-                  <th className="py-2 px-3">Game</th><th className="py-2 px-3">Round</th><th className="py-2 px-3 text-blue-300 font-bold">Bracket #1 Pick</th><th className="py-2 px-3 text-orange-300 font-bold">Bracket #2 Pick</th><th className="py-2 px-3 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-blue-950">
-                {divergentRows.map((row) => (
-                  <tr key={row.gameNumber} className="bg-orange-950/20 hover:bg-orange-950/40 transition-colors">
-                    <td className="py-2.5 px-3 font-bold text-white">Game {row.gameNumber}</td>
-                    <td className="py-2.5 px-3 text-blue-200">{row.roundLabel}</td>
-                    <td className="py-2.5 px-3 font-bold text-white">{row.p1 ? <span><span className="text-blue-400 mr-1">#{row.p1.rank || row.p1.seed}</span>{row.p1.name}</span> : <span className="text-gray-500 italic">—</span>}</td>
-                    <td className="py-2.5 px-3 font-bold text-white">{row.p2 ? <span><span className="text-orange-400 mr-1">#{row.p2.rank || row.p2.seed}</span>{row.p2.name}</span> : <span className="text-gray-500 italic">—</span>}</td>
-                    <td className="py-2.5 px-3 text-center"><span className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-400 bg-orange-950/60 px-2 py-0.5 rounded border border-orange-700">⚡ Diff</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
       <div className="w-full bg-white rounded-xl p-3 sm:p-5 overflow-x-auto shadow-inner border border-gray-300 text-slate-900 print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:h-[90vh] print:flex print:items-center print:justify-center print:overflow-hidden">
         <div className="w-full min-w-[800px] print:min-w-0 print:h-full print:w-full print:flex print:justify-center">
           <svg className="w-full h-auto block print:max-h-[90vh] print:max-w-full" viewBox="0 -60 1240 1180" preserveAspectRatio="xMidYMid meet">
@@ -396,10 +307,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
               <foreignObject x={1070} y={497} width={150} height={28}>
                 <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-green-950 bg-green-100 rounded border border-green-300">
                   <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <span className="text-[10px] font-black bg-green-700 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#1 & #2</span>
-                    <Check className="w-3.5 h-3.5 text-green-800" />
-                  </div>
+                  <span className="text-[10px] font-black bg-green-700 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1 & #2</span>
                 </div>
               </foreignObject>
             ) : (champ1 || champ2) ? (
@@ -408,10 +316,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   <foreignObject x={1070} y={497 - 28} width={150} height={28}>
                     <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-blue-900 bg-blue-50 rounded border border-blue-200">
                       <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ1.rank || champ1.seed}</span><span>{champ1.name}</span></span>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#1</span>
-                        <Check className="w-3.5 h-3.5 text-blue-700" />
-                      </div>
+                      <span className="text-[10px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#1</span>
                     </div>
                   </foreignObject>
                 )}
@@ -419,10 +324,7 @@ export default function OverlapBracket({ entry1, entry2, bannerYear }: OverlapBr
                   <foreignObject x={1070} y={525} width={150} height={28}>
                     <div className="w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-black uppercase text-orange-900 bg-orange-50 rounded mt-[2px] border border-orange-200">
                       <span className="truncate mr-1"><span className="font-extrabold mr-1">#{champ2.rank || champ2.seed}</span><span>{champ2.name}</span></span>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm leading-none shadow-xs">#2</span>
-                        <Check className="w-3.5 h-3.5 text-orange-700" />
-                      </div>
+                      <span className="text-[10px] font-black bg-orange-600 text-white px-1.5 py-0.5 rounded-sm flex-shrink-0 ml-1">#2</span>
                     </div>
                   </foreignObject>
                 )}
