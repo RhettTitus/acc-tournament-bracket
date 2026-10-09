@@ -283,7 +283,7 @@ export default function Bracket({
   const winnerR4G1 = getPickedTeamForGame(r4g1?.id); const winnerR4G2 = getPickedTeamForGame(r4g2?.id);
   const champion = getPickedTeamForGame(r5g1?.id);
 
-  const slotW = 160;
+  const slotW = 180;
   const colX = [30, 240, 450, 660, 870];
 
   const SvgTeamSlot = ({ x, y, team, gameId, isSelected }: { x: number; y: number; team: Team | null; gameId?: string; isSelected?: boolean; }) => {
