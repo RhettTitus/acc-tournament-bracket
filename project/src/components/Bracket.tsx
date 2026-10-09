@@ -151,7 +151,7 @@ export default function Bracket({
           .update({ picked_team_id: teamId, updated_at: new Date().toISOString() })
           .eq('id', existingPick.id);
       } else {
-        await supabase.from('picks'].insert({
+        await supabase.from('picks').insert({
           user_name: cleanName,
           game_id: gameId,
           picked_team_id: teamId,
@@ -303,7 +303,6 @@ export default function Bracket({
   const SvgTeamSlot = ({ x, y, team, gameId, isSelected }: { x: number; y: number; team: Team | null; gameId?: string; isSelected?: boolean; }) => {
     const isClickDisabled = (isLocked && !isAdmin) || !gameId;
     
-    // Check if primary bracket picked this team for this game
     let primaryMatchNum: number | null = null;
     if (entryNumber > 1 && gameId && team) {
       const pPick = primaryPicks.get(gameId);
@@ -543,7 +542,7 @@ export default function Bracket({
         <ol className="space-y-1.5 list-decimal list-inside font-medium leading-relaxed text-slate-300 pl-1">
           <li>If a player's tiebreaker score <strong className="text-white">exactly matches</strong> the actual score, that player wins. If two or more players <strong className="text-white">both guess the exact score</strong>, they split the pot equally.</li>
           <li>If no player has an exact match, the winner is the player whose tiebreaker score is <strong className="text-white">closest to the actual score</strong> (whether higher or lower).</li>
-          <li>If zero or more players tie, rules apply.</li>
+          <li>If two or more players tie with the same closest tiebreaker score, the pot will be <strong className="text-white">split equally</strong> among those players.</li>
         </ol>
       </div>
 
