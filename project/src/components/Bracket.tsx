@@ -384,11 +384,11 @@ export default function Bracket({
 
             {['FIRST ROUND', 'SECOND ROUND', 'QUARTERFINALS', 'SEMIFINALS', 'CHAMPIONSHIP'].map((title, idx) => (
               <g key={idx}>
-                <rect x={colX[idx] + 5} y={10} width={150} height={28} rx={14} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
-                <text x={colX[idx] + 80} y={28} textAnchor="middle" fill="#0038b8" fontSize="11.5" fontWeight="900" letterSpacing="0.5" alignmentBaseline="middle">{title}</text>
+                <rect x={colX[idx] + 5} y={0} width={150} height={18} rx={14} fill="#ffffff" stroke="#f97316" strokeWidth="2" />
+                <text x={colX[idx] + 80} y={38} textAnchor="middle" fill="#0038b8" fontSize="11.5" fontWeight="900" letterSpacing="0.5" alignmentBaseline="middle">{title}</text>
               </g>
             ))}
-            <line x1={20} y1={50} x2={1220} y2={50} stroke="#f1f5f9" strokeWidth="2" />
+            <line x1={20} y1={50} x2={1220} y2={65} stroke="#f1f5f9" strokeWidth="2" />
             <SvgTeamSlot x={colX[0]} y={70} team={seed10} gameId={r1g1?.id} isSelected={winnerR1G1?.rank === 10} />
             <SvgTeamSlot x={colX[0]} y={190} team={seed15} gameId={r1g1?.id} isSelected={winnerR1G1?.rank === 15} />
             {renderConnector(colX[0], 70, 190, colX[1])}
