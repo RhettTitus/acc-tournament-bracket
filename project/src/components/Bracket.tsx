@@ -302,6 +302,7 @@ export default function Bracket({
 
   const SvgTeamSlot = ({ x, y, team, gameId, isSelected }: { x: number; y: number; team: Team | null; gameId?: string; isSelected?: boolean; }) => {
     const isClickDisabled = (isLocked && !isAdmin) || !gameId;
+    const isLongName = team && team.name.length > 11;
     
     let primaryMatchNum: number | null = null;
     if (entryNumber > 1 && gameId && team) {
@@ -320,11 +321,11 @@ export default function Bracket({
               type="button"
               onClick={() => gameId && handleTeamSelection(gameId, team.id)}
               disabled={isLocked || bracketSubmitted || !gameId}
-              className={`w-full h-full flex items-center justify-between px-1.5 text-[12.5px] font-bold uppercase transition-colors tracking-tight select-none cursor-pointer ${
+              className={`w-full h-full flex items-center justify-between px-1.5 transition-colors tracking-tight select-none cursor-pointer ${
                 isSelected ? 'bg-blue-100/90 text-[#002f9e]' : 'text-[#0038b8] hover:bg-blue-50/70'
               } ${isClickDisabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
             >
-              <span className="truncate flex items-center">
+              <span className={`truncate flex items-center ${isLongName ? 'text-[10px]' : 'text-[12px]'} font-black uppercase`}>
                 <span className="font-extrabold mr-1">#{team.rank || team.seed}</span>
                 <span className="truncate">{team.name}</span>
               </span>
@@ -480,7 +481,7 @@ export default function Bracket({
             <SvgTeamSlot x={colX[3]} y={410} team={winnerR3G2} gameId={r4g1?.id} isSelected={winnerR4G1?.id === winnerR3G2?.id && !!winnerR3G2} />
             {renderConnector(colX[3], 130, 410, colX[4])}
             <SvgTeamSlot x={colX[3]} y={660} team={winnerR3G3} gameId={r4g2?.id} isSelected={winnerR4G2?.id === winnerR3G3?.id && !!winnerR3G3} />
-            <SvgTeamSlot x={colX[3]} y={920} team={winnerR3G4} gameId={r4g2?.id} isSelected={winnerR4G2?.id === winnerR3G4?.id && !!winnerR3G4} />
+            <SvgTeamSlot x={colX[3]} y={920} team={winnerR3G4} gameId={r4g2?.id} isSelected={winnerR4G2?.id === winnerR3G4?.id && !!winnerR4G2} />
             {renderConnector(colX[3], 660, 920, colX[4])}
             <SvgTeamSlot x={colX[4]} y={270} team={winnerR4G1} gameId={r5g1?.id} isSelected={champion?.id === winnerR4G1?.id && !!winnerR4G1} />
             <SvgTeamSlot x={colX[4]} y={790} team={winnerR4G2} gameId={r5g1?.id} isSelected={champion?.id === winnerR4G2?.id && !!winnerR4G2} />
