@@ -267,7 +267,7 @@ export default function Bracket({
   const winnerR4G1 = getPickedTeamForGame(r4g1?.id); const winnerR4G2 = getPickedTeamForGame(r4g2?.id);
   const champion = getPickedTeamForGame(r5g1?.id);
 
-  const slotW = 160;
+  const slotW = 180;
   const colX = [30, 240, 450, 660, 870];
 
   const SvgTeamSlot = ({ x, y, team, gameId, isSelected }: { x: number; y: number; team: Team | null; gameId?: string; isSelected?: boolean; }) => {
@@ -282,7 +282,7 @@ export default function Bracket({
               type="button"
               onClick={() => gameId && handleTeamSelection(gameId, team.id)}
               disabled={isLocked || bracketSubmitted || !gameId}
-              className={`w-full h-full flex items-center justify-between px-1 text-[13px] font-black uppercase transition-colors tracking-tight select-none cursor-pointer ${
+              className={`w-full h-full flex items-center justify-between px-1 text-[11.5px] font-black uppercase transition-colors tracking-tight select-none cursor-pointer ${
                 isSelected ? 'bg-blue-100/80 text-[#002f9e]' : 'text-[#0038b8] hover:bg-blue-50/70'
               } ${isClickDisabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'}`}
             >
